@@ -106,9 +106,34 @@ describe("Complete Worker preserves baseline contracts", () => {
     const refresh = await worker.fetch(request("/refresh", { email: "one@example.test" }), env);
     expect(refresh.status).toBe(401);
   });
+
+  it("loads every account from size-limited protected JSON chunks", async () => {
+    const { env } = environment();
+    delete env["ACCOUNT_POOL_JSON"];
+    env["ACCOUNT_POOL_JSON_1"] = JSON.stringify([accounts[0]]);
+    env["ACCOUNT_POOL_JSON_2"] = JSON.stringify([accounts[1]]);
+    const response = await worker.fetch(new Request("https://worker.example/debug", {
+      headers: { "X-Maintenance-Key": maintenanceKey },
+    }), env);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.count).toBe(2);
+    expect(body.accounts.map((account: any) => account.email)).toEqual(["one@example.test", "two@example.test"]);
+  });
 });
 
 describe("Durable switch authorization and account cooldown", () => {
+  it("returns a clean JSON refusal for a missing switch identity", async () => {
+    const { env } = environment();
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const response = await worker.fetch(request("/switch", {}), env);
+    expect(response.status).toBe(400);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toMatchObject({ ok: false, allowed: false, error: "invalid_request" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("returns exact quota and uses the same device identity", async () => {
     const { env } = environment();
     const exact = { daily_switch_limit: 2, switches_remaining: 2, switches_used_in_window: 0, next_switch_available_at: null, resets_in_seconds: 0 };

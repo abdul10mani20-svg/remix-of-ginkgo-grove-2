@@ -70,7 +70,10 @@ async function callLicense(operation, body, adminKey, fetchImpl) {
       redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
-  } catch {
+  } catch (error) {
+    // Log only the network failure and operation, never license/admin values.
+    const diagnostic = error instanceof Error ? `${error.name}: ${error.message}` : "Unknown network error";
+    console.error("Happy Little request failed", operation, diagnostic);
     // Unknown consume outcome must not trigger a replay or an automatic refund.
     throw new QuotaError(503, operation === "consume-switch" ? "consume_outcome_unknown" : "license_service_unavailable");
   }

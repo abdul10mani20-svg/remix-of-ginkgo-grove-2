@@ -1,6 +1,6 @@
-# Worker repair staging — not deployed
+# FoxGEN Worker — deployed
 
-`index.js` is a complete Cloudflare Worker built from the uploaded FoxGEN v4 reference. `license-quota.js` is its server-only Happy Little adapter. The extension releases and live Worker remain unchanged until deployment is separately approved.
+`index.js` is a complete Cloudflare Worker built from the uploaded FoxGEN v4 reference. `license-quota.js` is its server-only Happy Little adapter. It is deployed to `shiny-star-dc3a`; the extension releases are unchanged by Worker deployment.
 
 ## Preserved baseline behavior
 
@@ -23,22 +23,21 @@
 
 `wrangler.toml` declares the `PoolCoordinator` Durable Object and monthly cron. Set these Cloudflare secrets without placing their values in source control:
 
-- `ACCOUNT_POOL_JSON`: the complete uploaded 41-account JSON array. The upload was validated as 41 entries with unique emails, UIDs and refresh tokens. It is not copied into this repository.
+- `ACCOUNT_POOL_JSON_1` through `ACCOUNT_POOL_JSON_6`: the complete uploaded 41-account JSON array split into ordered arrays of at most seven records because Cloudflare limits each secret to 5 KB. The upload was validated as 41 entries with unique emails, UIDs and refresh tokens. It is not copied into this repository. Small pools may instead use the original single `ACCOUNT_POOL_JSON` secret.
 - `LICENSE_ADMIN_KEY`: matches Happy Little's `ADMIN_API_KEY`; used only by the Worker for atomic consumption.
 - `MAINTENANCE_KEY`: a separate random secret for `/debug`, `/keepalive`, `/setup`, `/add-account`, email-only `/refresh`, and tokenless `/accept`.
 
 The Firebase web API key is copied from the original reference and is publishable client configuration, not an admin credential. No refresh tokens, account passwords, Happy Little admin keys or maintenance keys are stored in source.
 
-## Deployment boundary
+## Deployment and live verification
 
-Creating or migrating the Durable Object, setting secrets, deploying the script, and enabling the schedule are Cloudflare mutations. Durable Objects and requests can incur ongoing Cloudflare charges depending on the account plan. They require an exact deployment confirmation and a verified account backup before execution.
+The authorized deployment created the SQLite Durable Object, installed the split account-pool secrets and other protected secrets, deployed the script, and enabled the monthly schedule. Durable Objects and requests can incur ongoing Cloudflare charges depending on the account plan. The `fetch_redirect_error` compatibility flag preserves redirect-blocking behavior required by the licensing adapter.
 
-After deployment, verify in order:
+Verified live on 2026-12-04:
 
-1. `GET /health` and authorized `GET /debug` report 41 accounts without exposing token material or token lengths.
-2. `POST /quota` matches Happy Little exactly for the active license and device.
-3. A real `/switch` consumes exactly one Happy Little switch, returns the selected account's matching Firebase tokens, and completes the original PUT invitation flow.
-4. A second switch selects a different non-cooling account; exhausted license quota returns HTTP 429 with the authority's reset timestamp.
-5. `/refresh` renews the current session without consuming quota, and monthly keep-alive runs on the configured schedule.
+1. `GET /health` returns 200 and authorized `GET /debug` reports 41 unique accounts with refresh tokens; unauthorized debug returns 401.
+2. Invalid fixture identities reach Happy Little and return its `invalid_or_expired_license` response as clean JSON from both `/quota` and `/switch`, without consuming quota.
+3. A real email-only `/refresh` completed Firebase token renewal and returned matching token fields without consuming switch quota or setting a cooldown.
+4. The monthly `0 0 1 * *` trigger is active.
 
-Local tests use synthetic accounts and mocked providers. They do not prove live Firebase exchange, Happy Little consumption, Lovable invitation acceptance, Cloudflare deployment or physical-device behavior.
+Still requires the user's real license, device and Lovable session: exact active-license quota, one atomic consumption, a real switch and PUT invitation, second-account selection, exhaustion reset, and physical-device behavior. Do not use a fixture or an unauthorized probe to consume customer quota.

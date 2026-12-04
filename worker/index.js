@@ -155,6 +155,24 @@ function normalizeAccounts(value) {
   return accounts;
 }
 
+// Cloudflare secrets are limited to 5 KB each. Large pools are split into
+// numbered JSON-array secrets; every chunk remains server-only credential data.
+function configuredAccountRecords(env) {
+  const records = [];
+  const append = raw => {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error("Account pool chunk must be an array");
+    records.push(...parsed);
+  };
+  if (typeof env.ACCOUNT_POOL_JSON === "string") append(env.ACCOUNT_POOL_JSON);
+  for (let index = 1; index <= 100; index++) {
+    const raw = env[`ACCOUNT_POOL_JSON_${index}`];
+    if (typeof raw !== "string") break;
+    append(raw);
+  }
+  return records;
+}
+
 async function acceptLovableInvite(projectId, idToken) {
   try {
     const res = await fetch(`https://api.lovable.dev/projects/${encodeURIComponent(projectId)}/collaborators/accept-invite`, {
@@ -191,13 +209,24 @@ export class PoolCoordinator {
   }
 
   async fetch(request) {
+    const respond = async () => {
+      try {
+        return await this.route(request);
+      } catch (error) {
+        return this.errorResponse(error);
+      }
+    };
     try {
-      return await this.ctx.blockConcurrencyWhile(() => this.route(request));
+      return await this.ctx.blockConcurrencyWhile(respond);
     } catch (error) {
-      if (error instanceof QuotaError) return quotaFailure(error);
-      console.error("FoxGEN coordinator request failed");
-      return json({ ok: false, error: "internal_error" }, 500);
+      return this.errorResponse(error);
     }
+  }
+
+  errorResponse(error) {
+    if (error instanceof QuotaError) return quotaFailure(error);
+    console.error("FoxGEN coordinator request failed", error instanceof Error ? `${error.name}: ${error.message}` : "Unknown error");
+    return json({ ok: false, error: "internal_error" }, 500);
   }
 
   async getAccounts() {
@@ -211,8 +240,8 @@ export class PoolCoordinator {
         if (raw) accounts = normalizeAccounts(JSON.parse(raw));
       }
     } catch { accounts = []; }
-    if (!accounts.length && typeof this.env.ACCOUNT_POOL_JSON === "string") {
-      try { accounts = normalizeAccounts(JSON.parse(this.env.ACCOUNT_POOL_JSON)); } catch { accounts = []; }
+    if (!accounts.length) {
+      try { accounts = normalizeAccounts(configuredAccountRecords(this.env)); } catch { accounts = []; }
     }
     if (accounts.length) await this.ctx.storage.put("accounts", accounts);
     return accounts;

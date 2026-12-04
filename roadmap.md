@@ -1,12 +1,13 @@
 # Extension merge
 ## Worker and extension repair verification
 - [x] Inspect uploaded original Worker: three fallback accounts, original Firebase exchange and exact PUT acceptance; no quota enforcement. Upload is reference text, not deployable JavaScript as supplied.
-- [ ] Compare deployed Worker code before replacement — blocked on deployed source; the new upload verifies 41 unique account records, while the original reference contains only three fallback accounts. Cloudflare previously reported no bindings or schedules.
+- [x] Inspect pre-deployment settings and version history; the historical source-download endpoint returned 405, so a prior-source comparison was unavailable. The uploaded reference has three fallback accounts and the separate verified pool has 41 unique records.
 - [x] Prepare and test the complete staged Worker with Happy Little quota, serialized allocation, durable 24h 5m cooldowns, original Firebase exchange and exact PUT invitation flow; no live changes.
 - [x] Verify the license authority's quota read and atomic consumption contract from the uploaded Happy Little source; consume exists and requires machine authorization plus device identity. Live deployment remains unverified.
 - [x] Adapt both 6.38.39 editions to device-bound quota reads, explicit unlimited limits and rolling log timestamps; 65 tests and both installed synthetic switch/restore flows pass, both website downloads verified.
 - [x] Repair demonstrated extension regressions and preserve existing features in both 6.38.38 editions.
-- [ ] Deploy and live-verify the staged Worker — awaiting exact Cloudflare mutation approval, secret configuration and Durable Object creation; 94 tests and Wrangler dry-run pass, but live Firebase/Happy Little/Lovable exchanges remain unverified.
+- [x] Deploy the authorized Worker with split protected pool secrets, Durable Object and monthly keepalive; live health, 41-account integrity, Happy Little invalid-license responses and one real Firebase refresh pass without consuming switch quota.
+- [ ] Verify one real licensed switch, exact PUT invitation, second-account selection and exhausted-quota reset — requires the user's active license/device and Lovable session and will consume real quota.
 - [x] Run 61 regression tests, both installed-extension suites, complete manual/automatic switch fixtures and eight invite layouts; report live-session/Quetta limitations.
 
 ## Restoration release
