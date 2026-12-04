@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Extension packaging
+- Keep extension runtime source under `extension/` and package it with `scripts/package-extension.py`; the web app only distributes the ZIP.
+- Load the stable background worker unchanged through an additive entry before the instructions handler; this isolates new controls from the original services.
+- Keep mode guards additive and restricted to explicit Chat selection; the existing Build pipeline remains authoritative.
+- Validate baseline hashes in `src/test/extension-merge.test.ts` for files outside the explicit merge allowlist; this prevents accidental donor service transplants.
+- Restrict cancel replay to secure Lovable URLs for the current project; stored page data must not redirect credentials.

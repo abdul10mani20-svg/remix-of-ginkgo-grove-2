@@ -1,0 +1,20 @@
+/* LovableXPro customer-facing palette. No behavioral rules. */
+:root {
+  --lxp-background: oklch(0.14 0.009 270);
+  --lxp-surface: oklch(0.19 0.013 270);
+  --lxp-elevated: oklch(0.25 0.018 270);
+  --lxp-primary: oklch(0.68 0.14 285);
+  --lxp-highlight: oklch(0.8 0.09 285);
+  --lxp-secondary: oklch(0.79 0.12 205);
+  --lxp-text: oklch(0.96 0.006 270);
+  --lxp-muted: oklch(0.72 0.022 270);
+  --lxp-success: oklch(0.77 0.14 160);
+  --lxp-danger: oklch(0.7 0.19 15);
+  --lxp-shadow: oklch(0.04 0 0);
+}
+#zokys-vx-root { --zk-accent:var(--lxp-primary); --zk-accent-light:var(--lxp-highlight); --zk-accent-glow:color-mix(in oklab,var(--lxp-primary) 30%,transparent); }
+#zokys-vx-root * { letter-spacing:0 !important; }
+#zokys-vx-panel::before,#zokys-vx-panel::after,.sp-orb,.zk-welcome-orb,.zk-sw-orb { opacity:0 !important; }
+.zk-st,.vx-toast { max-width:calc(100vw - 32px); overflow-wrap:anywhere; }
+#zokys-pro-gate h2 { letter-spacing:0 !important; overflow-wrap:anywhere; }
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important; } }
