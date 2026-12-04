@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 const root = resolve("extension");
 const read = (name: string) => readFileSync(resolve(root, name), "utf8");
 const baseline = JSON.parse(readFileSync("scripts/extension-baseline.json", "utf8")) as Record<string, string>;
-const changed = new Set(["manifest.json", "index.html", "scripts/content/foxgen_prompt_file.js", "scripts/content/zokys-chat-send.js", "scripts/content/zokys-pool-fetch-patch.js"]);
+const changed = new Set(["manifest.json", "index.html", "scripts/content/foxgen_prompt_file.js", "scripts/content/zokys-chat-send.js", "scripts/content/zokys-pool-fetch-patch.js", "scripts/content/trivis-vx-bar.js"]);
 const context: Record<string, any> = {};
 runInNewContext(read("scripts/shared/dual-mode-core.js"), context);
 const core = context["LXDualMode"];
@@ -31,6 +31,14 @@ describe("Stable extension merge", () => {
     for (const group of manifest.content_scripts) {
       for (const file of group.js) expect(existsSync(resolve(root, file)), file).toBe(true);
     }
+  });
+  it("reports exhausted rolling switch quota with each reset time", () => {
+    const q = core.normalizeQuota({ ok: true, valid: true, daily_switch_limit: 2, remaining_switches: 0, next_switch_available_at: "2026-12-05T05:05:00Z" });
+    expect(q.limit).toBe(2);
+    expect(q.remaining).toBe(0);
+    expect(q.nextResetAt).toBe(Date.parse("2026-12-05T05:05:00Z"));
+    const r = core.normalizeQuota({ limit: 2, remaining: 0, active_switches: [{ used_at: "2026-12-04T06:00:00Z" }, { used_at: "2026-12-04T05:00:00Z" }] });
+    expect(r.resets).toEqual([Date.parse("2026-12-05T05:05:00Z"), Date.parse("2026-12-05T06:05:00Z")]);
   });
   it("uses buildit as the one-click build command", () => {
     expect(core.BUILD_COMMAND).toBe("buildit");

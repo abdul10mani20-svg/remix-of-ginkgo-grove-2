@@ -1,8 +1,6 @@
 # Extension merge
-- [x] Add Dual Mode & Master Spec popup and on-page controls from the donor.
-- [x] Add precision force-stop and stop relay without the background overhaul.
-- [x] Replace attachment companion messages with a single dot.
-- [x] Verify protected files, requested behaviors, and package a downloadable ZIP.
-- [x] Provide the ZIP and installation steps on the preview page.
+- [x] Dual Mode & Master Spec, precision force-stop, single-dot attachments, verified ZIP.
+- [x] Return to the project tab and close the Instructions tab after the Master Prompt saves.
+- [x] Show live rolling switch quota and per-switch reset times in the Account Switch window.
 
-Verification boundary: signed-in live Lovable sending, account switching, and server cancellation require the user's browser/session; local fixtures are not live-service verification.
+Verification boundary: signed-in live Lovable sending, account switching, live quota replies and server cancellation require the user's browser/session.

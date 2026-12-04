@@ -36,6 +36,7 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
   const INSTRUCTIONS_PENDING_KEY = "lx_pending_instructions";
   const INSTRUCTIONS_REQUEST_MAX_AGE_MS = 15 * 60 * 1000;
   const INSTRUCTIONS_MAX_CHARS = 10000;
+  const SWITCH_WINDOW_MS = (24 * 60 + 5) * 60 * 1000;
 
   function validateInstructionsText(text) {
     const value = String(text || "");
@@ -160,7 +161,48 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
     return changed ? JSON.stringify(parsed) : bodyText;
   }
 
+  /* Reads the worker/license quota reply in any of its field spellings. */
+  function pick(obj, names) {
+    for (let i = 0; i < names.length; i += 1) {
+      const v = obj && obj[names[i]];
+      if (v !== undefined && v !== null && v !== "") return v;
+    }
+    return undefined;
+  }
+  function normalizeQuota(data) {
+    const src = data && typeof data === "object" ? Object.assign({}, data, data.data || {}, data.license || {}, data.quota && typeof data.quota === "object" ? data.quota : {}) : {};
+    const limitRaw = pick(src, ["daily_switch_limit", "switch_limit", "daily_limit", "limit", "max_switches", "quota", "switches_per_day"]);
+    const remainingRaw = pick(src, ["remaining_switches", "switches_remaining", "remaining", "available", "switches_available"]);
+    const unlimited = src.unlimited === true || limitRaw === -1 || limitRaw === "unlimited";
+    const limit = unlimited ? null : (Number.isFinite(Number(limitRaw)) ? Number(limitRaw) : null);
+    const remaining = unlimited ? null : (Number.isFinite(Number(remainingRaw)) ? Number(remainingRaw) : null);
+    let resets = pick(src, ["active_switches", "switch_resets", "resets", "used_switches"]);
+    resets = Array.isArray(resets) ? resets.map(function (r) {
+      const v = r && typeof r === "object" ? pick(r, ["resets_at", "available_at", "expires_at", "reset_at"]) || (r.used_at || r.created_at ? new Date(r.used_at || r.created_at).getTime() + SWITCH_WINDOW_MS : undefined) : r;
+      const t = typeof v === "number" ? v : Date.parse(v);
+      return Number.isFinite(t) ? t : null;
+    }).filter(Boolean).sort(function (a, b) { return a - b; }) : [];
+    const nextRaw = pick(src, ["next_switch_available_at", "next_reset_at", "next_available_at"]);
+    let next = typeof nextRaw === "number" ? nextRaw : Date.parse(nextRaw);
+    if (!Number.isFinite(next)) next = resets.length ? resets[0] : null;
+    return { valid: src.valid !== false && src.ok !== false, unlimited: unlimited, limit: limit, remaining: remaining, nextResetAt: next, resets: resets };
+  }
+
+  function formatResetTime(ms, now) {
+    if (!Number.isFinite(ms)) return "";
+    const d = new Date(ms);
+    const n = new Date(typeof now === "number" ? now : Date.now());
+    const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const tomorrow = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1);
+    if (d.toDateString() === n.toDateString()) return time + " today";
+    if (d.toDateString() === tomorrow.toDateString()) return time + " tomorrow";
+    return time + " on " + d.toLocaleDateString();
+  }
+
   return Object.freeze({
+    SWITCH_WINDOW_MS,
+    normalizeQuota,
+    formatResetTime,
     DEFAULT_MODE: "chat",
     BUILD_COMMAND: "buildit",
     FILE_PLACEHOLDER,

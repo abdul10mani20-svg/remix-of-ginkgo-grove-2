@@ -2113,7 +2113,7 @@
       '<button type="button" class="zk-sw-back" id="zk-sw-back-main">↩ Back to your main account</button>',
       '<div class="zk-sw-stats">',
       '<div class="zk-sw-pill"><b>0</b><span>Credits cost</span></div>',
-      '<div class="zk-sw-pill"><b>∞</b><span>Unlimited</span></div>',
+      '<div class="zk-sw-pill" id="zk-sw-quota"><b>…</b><span>Switches available</span></div>',
       '<div class="zk-sw-pill"><b>Pro</b><span>Account</span></div>',
       '</div>',
       '<label>Project invite URL <span class="zk-sw-opt">(optional)</span></label>',
@@ -2139,6 +2139,37 @@
 
     var st = ov.querySelector("#zokys-switch-status");
     var go = ov.querySelector("#zokys-switch-go");
+    /* Live rolling switch quota (each switch frees up 24h 5m after use). */
+    (function loadQuota() {
+      var pill = ov.querySelector("#zk-sw-quota");
+      var core = window.LXDualMode;
+      if (!pill || !core) return;
+      var b = pill.querySelector("b");
+      try {
+        chrome.runtime.sendMessage({ type: "LX_SWITCH_QUOTA" }, function (res) {
+          if (chrome.runtime.lastError || !res || !res.ok || !res.quota) { b.textContent = "—"; return; }
+          var q = res.quota;
+          if (q.unlimited || q.remaining === null) { b.textContent = "∞"; return; }
+          b.textContent = q.remaining + (q.limit !== null ? " / " + q.limit : "");
+          if (q.remaining > 0) return;
+          go.disabled = true;
+          go.style.cursor = "not-allowed";
+          var lines = ["No switches available."];
+          var ords = ["First", "Second", "Third", "Fourth", "Fifth"];
+          var list = q.resets && q.resets.length ? q.resets : (q.nextResetAt ? [q.nextResetAt] : []);
+          list.slice(0, 5).forEach(function (t, i) {
+            lines.push((ords[i] || "Next") + " switch resets at " + core.formatResetTime(t) + ".");
+          });
+          st.style.color = "var(--lxp-highlight)";
+          st.innerHTML = "";
+          lines.forEach(function (l) { var d = document.createElement("div"); d.textContent = l; st.appendChild(d); });
+          if (q.nextResetAt) {
+            var wait = q.nextResetAt - Date.now();
+            if (wait > 0 && wait < 2147483647) setTimeout(function () { if (document.contains(ov)) { go.disabled = false; go.style.cursor = ""; st.textContent = "A switch is available again."; } }, wait + 1000);
+          }
+        });
+      } catch (_) { b.textContent = "—"; }
+    })();
     ov.querySelector("#zokys-switch-cancel").onclick = function () {
       ov.remove();
     };
