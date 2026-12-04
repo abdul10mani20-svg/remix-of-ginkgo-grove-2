@@ -58,7 +58,7 @@ function Index() {
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 pb-16 pt-12 md:px-10 md:pt-20">
-        <div className="mb-7 flex items-center gap-2 text-sm font-medium text-primary"><PackageCheck className="size-4" /> Merged edition · 6.38.38</div>
+        <div className="mb-7 flex items-center gap-2 text-sm font-medium text-primary"><PackageCheck className="size-4" /> Merged edition · 6.38.39</div>
         <h1 className="text-4xl font-semibold leading-tight md:text-5xl">LovableXPro</h1>
         <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">Your stable extension. Only the additions we agreed on.</p>
 

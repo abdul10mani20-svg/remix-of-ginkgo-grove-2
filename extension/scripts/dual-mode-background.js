@@ -50,11 +50,11 @@
       chrome.storage.local.get(["trivis_license_key"], function (r) {
         const key = r && r.trivis_license_key;
         if (!key) { respond({ ok: false, error: "no_license" }); return; }
-        fetch(QUOTA_URL, {
+        Promise.resolve().then(function () { return deviceId(); }).then(function (device) { return fetch(QUOTA_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ key: key, license_key: key })
-        }).then(function (res) { return res.json().then(function (data) { return { status: res.status, data: data }; }); })
+          body: JSON.stringify({ key: key, license_key: key, device_id: device, deviceId: device })
+        }); }).then(function (res) { return res.json().then(function (data) { return { status: res.status, data: data }; }); })
           .then(function (result) {
             const quota = core.normalizeQuota(result.data);
             if (!quota.valid || (result.status !== 429 && result.status >= 400)) { respond({ ok: false, error: "quota_unavailable" }); return; }

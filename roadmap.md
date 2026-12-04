@@ -1,7 +1,8 @@
 # Extension merge
 ## Worker and extension repair verification
 - [ ] Compare deployed Worker code with the original baseline — blocked on credential-free Worker source. Cloudflare inventory/settings checked; no bindings configured; public probes returned 403.
-- [ ] Verify the license authority's quota read and atomic consumption contract — blocked on API documentation or website source access.
+- [x] Verify the license authority's quota read and atomic consumption contract from the uploaded Happy Little source; consume exists and requires machine authorization plus device identity. Live deployment remains unverified.
+- [x] Adapt both 6.38.39 editions to device-bound quota reads, explicit unlimited limits and rolling log timestamps; 65 tests and both installed synthetic switch/restore flows pass, both website downloads verified.
 - [x] Repair demonstrated extension regressions and preserve existing features in both 6.38.38 editions.
 - [ ] Deploy confirmed Worker repairs — blocked on source/API verification and confirmation of exact mutations; no deployment or settings change made.
 - [x] Run 61 regression tests, both installed-extension suites, complete manual/automatic switch fixtures and eight invite layouts; report live-session/Quetta limitations.

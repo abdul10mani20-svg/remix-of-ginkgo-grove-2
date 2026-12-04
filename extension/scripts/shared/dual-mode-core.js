@@ -173,12 +173,20 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
     const src = data && typeof data === "object" ? Object.assign({}, data, data.data || {}, data.license || {}, data.quota && typeof data.quota === "object" ? data.quota : {}) : {};
     const limitRaw = pick(src, ["daily_switch_limit", "switch_limit", "daily_limit", "limit", "max_switches", "quota", "switches_per_day"]);
     const remainingRaw = pick(src, ["remaining_switches", "switches_remaining", "remaining", "available", "switches_available"]);
-    const unlimited = src.unlimited === true || limitRaw === -1 || limitRaw === "unlimited";
+    /* Happy Little represents an explicitly unlimited license with SQL null,
+     * which must remain distinct from an absent/unreadable quota field. */
+    const unlimited = src.unlimited === true || limitRaw === -1 || limitRaw === "unlimited" ||
+      (Object.prototype.hasOwnProperty.call(src, "daily_switch_limit") && src.daily_switch_limit === null);
     const limit = unlimited ? null : (Number.isFinite(Number(limitRaw)) ? Number(limitRaw) : null);
     const remaining = unlimited ? null : (Number.isFinite(Number(remainingRaw)) ? Number(remainingRaw) : null);
     let resets = pick(src, ["active_switches", "switch_resets", "resets", "used_switches"]);
+    if (!resets && Array.isArray(src.switch_logs)) {
+      /* Admin info includes historical logs; only the rolling window matters. */
+      resets = src.switch_logs.filter(function (r) { return r && Date.parse(r.switched_at) + SWITCH_WINDOW_MS > Date.now(); });
+    }
     resets = Array.isArray(resets) ? resets.map(function (r) {
-      const v = r && typeof r === "object" ? pick(r, ["resets_at", "available_at", "expires_at", "reset_at"]) || (r.used_at || r.created_at ? new Date(r.used_at || r.created_at).getTime() + SWITCH_WINDOW_MS : undefined) : r;
+      const usedAt = r && typeof r === "object" ? pick(r, ["switched_at", "used_at", "created_at"]) : undefined;
+      const v = r && typeof r === "object" ? pick(r, ["resets_at", "available_at", "expires_at", "reset_at"]) || (usedAt ? new Date(usedAt).getTime() + SWITCH_WINDOW_MS : undefined) : r;
       const t = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v);
       return Number.isFinite(t) ? t : null;
     }).filter(Boolean).sort(function (a, b) { return a - b; }) : [];

@@ -24,7 +24,7 @@ A switch must invite and accept the selected account before claiming completion.
 | Download page | Read index route and its app-specific metadata; browser downloads | Both ZIPs distribute release 6.38.38. |
 | Deployed Cloudflare Worker settings | Read Cloudflare scripts inventory and `shiny-star-dc3a/settings` | Worker exists; settings report no bindings. No settings, account data or deployed code changed. |
 | Worker health/debug/quota | Non-mutating requests from this sandbox | All returned HTTP 403. This does not establish the reason or prove a Worker-code bug; no circumvention or switching probe performed. |
-| Happy Little quota reads/consumption and database functions | Not available in this workspace | Not checked. Need the authoritative API contract or accessible website source; no guessed consume endpoint is implemented. |
+| Happy Little quota reads/consumption and database functions | Read uploaded route handlers, schemas, migrations 0010/0011, admin workspace and desktop/mobile/details table | Verified source: device-bound verification, machine-authorized atomic consumption, 1445-minute rolling quota and five-minute matching rollback. See the Happy Little contract review. Live deployment unverified. |
 
 ## Verification
 - 61 automated tests pass across six test files.
@@ -35,6 +35,6 @@ A switch must invite and accept the selected account before claiming completion.
 
 ## Still blocked
 1. Deployed Worker source, with credentials/account records removed, is needed for a trustworthy baseline comparison.
-2. Happy Little’s actual quota-read and atomic usage-recording contract is needed before strict server-side enforcement can be repaired. A status-only read cannot prevent concurrent quota consumption by itself.
+2. Happy Little’s source contract is verified; integrating it and verifying the live deployment still require the Worker source. A status-only read cannot prevent concurrent quota consumption by itself.
 3. Exact Worker/storage changes require confirmation before any Cloudflare mutation; existing settings and settled usage records remain unchanged.
 4. Live switching and physical Quetta behavior require the user’s real session/device after the server contract is verified.
