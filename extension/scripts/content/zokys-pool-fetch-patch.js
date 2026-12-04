@@ -57,6 +57,8 @@
   var _sessionSyncedTokenHash = null;
   var _sessionSyncing         = false;
   var _sessionSyncPromise     = null;
+  /* Pair /session and /chat, not just concurrent /session requests. */
+  var _relayQueue             = Promise.resolve();
 
   /* ── cached pool token + email (populated from chrome.storage after switch) */
   var _poolToken = null;
@@ -137,6 +139,7 @@
     var newToken = detail.fresh ? (detail.token || null) : null;
     var changed = newToken !== _poolToken;
     _poolToken = newToken;
+    _poolEmail = detail.email || null;
     if (changed) {
       _sessionSyncedProject   = null;
       _sessionSyncedTokenHash = null;
@@ -821,6 +824,18 @@
     });
   }
 
+  function relayWithSession(projectId, token, message, extraFields) {
+    var result = _relayQueue.then(function () {
+      if (!token) throw new Error("Session not ready");
+      return ensureSession(projectId, token).then(function () {
+        return eklasChat(message, projectId, extraFields || {});
+      });
+    });
+    /* Failed jobs must not poison later sends. */
+    _relayQueue = result.catch(function () {});
+    return result;
+  }
+
   /* ── dispatch via eklas (used from WS intercept and DOM intercept) ─────── */
   function dispatchViaEklas(message, projectId, extraFields) {
     return requireLicense().then(function (ok) {
@@ -836,7 +851,7 @@
       _sessionSyncedTokenHash = null;
     }
 
-    function send() { return ensureSession(projectId, eklasToken).then(function () { return eklasChat(message, projectId, extraFields || {}); }); }
+    function send() { return relayWithSession(projectId, eklasToken, message, extraFields); }
     function renewAndSend() {
       retried = true;
       return refreshPoolSession(true).then(function (result) {
@@ -977,9 +992,7 @@
       }
 
       function relay() {
-        return ensureSession(projectId, eklasToken).then(function () {
-          return eklasChat(message, projectId, bodyObj);
-        });
+        return relayWithSession(projectId, eklasToken, message, bodyObj);
       }
       /* One retry on a transient network failure (e.g. right after a switch);
        * never fall back to the native endpoint once a token exists. */

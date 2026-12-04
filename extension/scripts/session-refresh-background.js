@@ -43,6 +43,7 @@
     job.promise = renew(force, job).catch(function () { return { ok: false, selected: true }; }).finally(function () { if (pending === job) pending = null; });
     return job.promise;
   }
+  globalThis.LXPoolSession = Object.freeze({ refresh: request });
   chrome.runtime.onMessage.addListener(function (message, sender, reply) {
     if (!message || message.type !== "LX_REFRESH_POOL") return false;
     if (sender.id !== chrome.runtime.id || !/^https:\/\/(?:[a-z0-9-]+\.)*lovable\.dev\//i.test(sender.url || (sender.tab && sender.tab.url) || "")) return false;

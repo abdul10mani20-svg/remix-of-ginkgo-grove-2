@@ -26,7 +26,7 @@
   }
 
   /* Push pool token into window scope so MAIN world fetch patch can read it */
-  function pushTokenToWindow(token, at) {
+  function pushTokenToWindow(token, at, email) {
     try {
       /* We must use executeScript to write to MAIN world window.* from isolated world */
       /* But we can't call chrome.scripting here (content scripts can't use chrome.scripting) */
@@ -35,6 +35,7 @@
       var payload = {
         __foxgen_bridge_type: "POOL_TOKEN_UPDATE",
         token: fresh ? token : null,
+        email: token ? email || null : null,
         at:    fresh ? at    : 0,
         fresh: !!fresh
       };
@@ -51,7 +52,7 @@
       chrome.storage.local.get([STORAGE_KEY, STORAGE_AT_KEY, STORAGE_EMAIL], function (s) {
         var token = (s && s[STORAGE_KEY]) || null;
         var at    = (s && s[STORAGE_AT_KEY])  || 0;
-        pushTokenToWindow(token, at);
+        pushTokenToWindow(token, at, s && s[STORAGE_EMAIL]);
         if (done) done(!!token);
       });
     } catch (e) {
@@ -63,11 +64,10 @@
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== "local") return;
-      if (changes[STORAGE_KEY]) {
-        var newToken = changes[STORAGE_KEY].newValue || null;
-        var newAt    = (changes[STORAGE_AT_KEY] && changes[STORAGE_AT_KEY].newValue) || Date.now();
-        log("selected pool session changed");
-        pushTokenToWindow(newToken, newAt);
+      if (changes[STORAGE_KEY] || changes[STORAGE_AT_KEY] || changes[STORAGE_EMAIL]) {
+        /* Read the complete record: Firebase may return the same token while
+         * only its timestamp changes, and removal must not invent freshness. */
+        syncTokenFromStorage();
       }
       /* When SW marks session dirty (after invite accepted), signal MAIN world
        * fetch patch to invalidate its cached eklas session state              */
@@ -103,7 +103,7 @@
             /* The service worker owns session writes, including refresh metadata.
              * Rewriting here could resurrect a session after returning to main. */
             /* Push token to MAIN world immediately */
-            pushTokenToWindow(result.id_token, Date.now());
+            syncTokenFromStorage();
           }
 
           /* Reply back to MAIN world fetch patch */

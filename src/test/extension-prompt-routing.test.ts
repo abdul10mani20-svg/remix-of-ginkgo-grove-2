@@ -1,0 +1,89 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it, vi } from "vitest";
+
+const patch = readFileSync("extension/scripts/content/zokys-pool-fetch-patch.js", "utf8");
+function section(source: string, start: string, end: string) {
+  const from = source.indexOf(start), to = source.indexOf(end, from);
+  if (from < 0 || to < 0) throw new Error("Missing prompt routing section");
+  return source.slice(from, to);
+}
+
+describe("Eklas session and prompt identity", () => {
+  function fixture() {
+    let selected = "main-fixture-token";
+    let active = "";
+    const calls: { endpoint: string; account: string; body: Record<string, unknown> }[] = [];
+    const scope: Record<string, any> = {
+      _relayQueue: Promise.resolve(), _poolToken: null,
+      _sessionSyncedProject: null, _sessionSyncedTokenHash: null,
+      _sessionSyncing: false, _sessionSyncPromise: null,
+      EKLAS_BASE: "https://fixture.invalid", EKLAS_LICENSE_KEY: "fixture-api-key",
+      log() {}, requireLicense: async () => true, syntheticError: (reason: string) => { throw new Error(reason); },
+      sessionStorage: { removeItem() {} }, checkMissingCollaborator() {},
+      isPlaceholderPrompt: (text: string) => text === ".", isErrorTemplate: () => false,
+      stripErrorFields: (o: unknown) => o,
+      _origFetch: vi.fn(async (url: string, init: { body: string }) => {
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        const endpoint = url.endsWith("/session") ? "session" : "chat";
+        if (endpoint === "session") active = String(body["token"]);
+        calls.push({ endpoint, account: active, body });
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    };
+    runInNewContext(section(patch, "  function ensureSession(", "  /* ── dispatch via eklas") + section(patch, "  function tokenIdentity(", "  /* ── get pool token"), scope);
+    const send = (text: string) => scope["relayWithSession"]("fixture-project", selected, text, {});
+    return { scope, calls, send, select: (token: string) => { selected = token; } };
+  }
+  it("keeps each session handshake paired with its prompt during concurrent sends", async () => {
+    const f = fixture();
+    const first = f.send("Before switching");
+    f.select("pool-fixture-token");
+    const second = f.send("After switching");
+    await Promise.all([first, second]);
+    const chats = f.calls.filter(call => call.endpoint === "chat");
+    // The prompt uses the identity selected when that request was submitted.
+    expect(chats).toHaveLength(2);
+    expect(chats[0]?.account).toBe(f.calls[0]?.account);
+    expect(chats[1]?.account).toBe("pool-fixture-token");
+    expect(f.calls.map(call => call.endpoint)).toEqual(["session", "chat", "session", "chat"]);
+  });
+  it("does not send a prompt after an unsuccessful handshake", async () => {
+    const f = fixture();
+    f.scope["_origFetch"] = vi.fn(async () => new Response("{}", { status: 401 }));
+    await expect(f.send("Rejected session prompt")).rejects.toThrow("401");
+    expect(f.scope["_origFetch"]).toHaveBeenCalledTimes(1);
+  });
+  it("recovers the send queue after a failed session", async () => {
+    const f = fixture();
+    const fetch = f.scope["_origFetch"];
+    f.scope["_origFetch"] = vi.fn(async () => { throw new Error("Session network fixture"); });
+    await expect(f.send("Failed prompt")).rejects.toThrow("Session network fixture");
+    f.scope["_origFetch"] = fetch;
+    f.select("pool-fixture-token");
+    await f.send("Recovered prompt");
+    expect(f.calls.at(-1)?.account).toBe("pool-fixture-token");
+  });
+});
+
+describe("Pool bridge updates", () => {
+  const bridge = readFileSync("extension/scripts/content/zokys-pool-bridge.js", "utf8");
+  it("propagates account email and timestamp-only renewal without changing the token", () => {
+    const handlers: ((changes: Record<string, unknown>, area: string) => void)[] = [];
+    const events: any[] = [];
+    const scope: Record<string, any> = {
+      STORAGE_KEY: "token", STORAGE_AT_KEY: "at", STORAGE_EMAIL: "email", FRESHNESS_MS: 55 * 60000,
+      log() {}, Date,
+      window: { dispatchEvent: (event: unknown) => events.push(event) },
+      CustomEvent: function (this: any, _name: string, init: { detail: unknown }) { this.detail = init.detail; },
+      chrome: { storage: { local: {
+        get: (_keys: unknown, cb: (s: unknown) => void) => cb({ token: "same-fixture-token", at: Date.now(), email: "pool@example.test" }),
+        remove() {},
+      }, onChanged: { addListener: (fn: typeof handlers[number]) => handlers.push(fn) } } },
+    };
+    runInNewContext(section(bridge, "  function pushTokenToWindow(", "  /* Listen for FOXGEN_AUTO_SWITCH"), scope);
+    for (const handler of handlers) handler({ at: { newValue: Date.now() } }, "local");
+    expect(events).toHaveLength(1);
+    expect(events[0]?.detail).toMatchObject({ token: "same-fixture-token", email: "pool@example.test", fresh: true });
+  });
+});

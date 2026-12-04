@@ -375,7 +375,7 @@ async function injectPoolPatchIntoTab(tabId) {
     const already = await chrome.scripting.executeScript({
       target: { tabId, allFrames: false },
       world: "MAIN",
-      func: function () { return !!window.__zokysFetchPatch6__; }
+      func: function () { return !!window.__zokysFetchPatch6385__; }
     });
     if (already && already[0] && already[0].result === true) return;
     await chrome.scripting.executeScript({
@@ -794,35 +794,15 @@ async function executeAccountSwitch(inviteUrl) {
      * Run them in the background so the reply reaches the page before the
      * message port can close (prevents "asynchronous response" errors). */
     const finalizeSwitch = async () => {
-    /* ── Step 2: inject fetch patch on main tab so AI calls use pool credits ─
-     * IMPORTANT: force-clear the v6 guard first so the patch reinjects fresh
-     * and picks up the new pool token from chrome.storage.                    */
+    /* ── Step 2: ensure the existing router is present, once per document.
+     * The storage bridge updates its selected session. Re-installing wraps the
+     * previous fetch/WS router and leaves multiple private session caches. */
     try {
       const lovableTabs = await chrome.tabs.query({
         url: ["https://lovable.dev/*", "https://*.lovable.dev/*"]
       });
       for (const tab of lovableTabs) {
         if (!tab.id) continue;
-        try {
-          /* Clear the guard so injectPoolPatchIntoTab re-injects fresh */
-          await chrome.scripting.executeScript({
-            target: { tabId: tab.id, allFrames: false },
-            world: "MAIN",
-            func: function () {
-              try {
-                window.__zokysFetchPatch6385__ = false;
-                window.__zokysFetchPatch6384__ = false;
-                window.__zokysFetchPatch6383__ = false;
-                window.__zokysFetchPatch6382__ = false;
-                window.__zokysFetchPatch6381__ = false;
-                window.__zokysFetchPatch639__  = false;
-                window.__zokysFetchPatch6__    = false;
-                window.__zokysFetchPatch5__    = false;
-                window.__zokysFetchPatch1__    = false;
-              } catch (_) {}
-            }
-          });
-        } catch (_) {}
         await injectPoolPatchIntoTab(tab.id);
       }
     } catch (_) {}
@@ -1468,45 +1448,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           return;
         }
 
-        /* Get pool token from storage */
-        const s = await chrome.storage.local.get([
-          "zokys_pool_access_token",
-          "zokys_pool_token_at",
-          "zokys_pool_refresh_token",
-          "zokys_pool_token_expiry"
-        ]);
-
-        let poolToken = s.zokys_pool_access_token || null;
-        const tokenAt = s.zokys_pool_token_at || 0;
-        const tokenFresh = poolToken && (Date.now() - tokenAt < 50 * 60 * 1000);
-
-        if (!tokenFresh && s.zokys_pool_refresh_token) {
-          /* Token stale — refresh it via CF worker */
-          console.log("[FoxGEN SW] Pool token stale, refreshing via CF worker...");
-          try {
-            const refreshUrl = "https://shiny-star-dc3a.abdul10mani20.workers.dev/refresh";
-            const rr = await fetch(refreshUrl, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ refresh_token: s.zokys_pool_refresh_token })
-            });
-            const rd = await rr.json().catch(() => null);
-            if (rd && rd.ok && rd.id_token) {
-              poolToken = rd.id_token;
-              await chrome.storage.local.set({
-                zokys_pool_access_token:  rd.id_token,
-                zokys_pool_refresh_token: rd.refresh_token || s.zokys_pool_refresh_token,
-                zokys_pool_token_at:      Date.now(),
-                zokys_pool_token_expiry:  rd.expires_at || (Math.floor(Date.now() / 1000) + 3600)
-              });
-              console.log("[FoxGEN SW] Pool token refreshed OK");
-            } else {
-              console.warn("[FoxGEN SW] Token refresh failed:", rd);
-            }
-          } catch (re) {
-            console.warn("[FoxGEN SW] Token refresh error:", re.message);
-          }
-        }
+        /* The same guarded renewal owns every send path. A late refresh must
+         * never overwrite a newer switch or a return to the main account. */
+        const renewal = await globalThis.LXPoolSession.refresh(false);
+        if (!renewal.ok) { reply({ ok: false, error: "Selected session needs renewal; account retained." }); return; }
+        const s = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+        const poolToken = s.zokys_pool_access_token || null;
 
         if (!poolToken) {
           reply({ ok: false, error: "No pool token — run account switch first" });
@@ -1531,9 +1478,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             })
           });
           console.log("[FoxGEN SW] Eklas /session status:", sessResp.status);
+          if (!sessResp.ok) { reply({ ok: false, error: "Eklas session rejected (" + sessResp.status + ")." }); return; }
         } catch (se) {
           console.warn("[FoxGEN SW] Eklas /session error:", se.message);
-          /* Continue anyway — /chat may still work */
+          reply({ ok: false, error: "Eklas session could not be confirmed." }); return;
+        }
+
+        const current = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+        if (current.zokys_pool_access_token !== poolToken || !sameAccountEmail(current.zokys_pool_token_email, s.zokys_pool_token_email)) {
+          reply({ ok: false, error: "Selected session changed; please resend." }); return;
         }
 
         /* ── Dispatch to eklas /chat ────────────────────────────────────── */

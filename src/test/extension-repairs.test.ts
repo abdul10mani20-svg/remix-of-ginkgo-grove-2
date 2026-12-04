@@ -182,20 +182,19 @@ describe("Switch finishing steps survive a same-account renewal", () => {
     const writes: Record<string, unknown>[] = [];
     const injected: unknown[][] = [];
     const messages: string[] = [];
-    let scripts = 0;
     const fetch = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({ ok: true, id_token: "fixture-token", refresh_token: "fixture-refresh", email: "Pool@Example.test", uid: "fixture-uid", expires_at: 2000000000 }) }));
     const scope: Record<string, any> = {
       isLicensed: async () => true, deviceId: async () => "fixture-device", extractProjectId: () => "fixture-project", TOKEN_KEY: "trivis_license_key",
       AbortController, setTimeout, clearTimeout, fetch, console: silent, LXMainAccount: { capture: async () => true },
-      injectPoolPatchIntoTab: async () => {},
+      injectPoolPatchIntoTab: async () => {
+        // A renewal lands while the original finishing steps are still running.
+        if (renewal === "same") Object.assign(state, { zokys_pool_access_token: "renewed-fixture-token" });
+        if (renewal === "other") Object.assign(state, { zokys_pool_access_token: "other-fixture-token", zokys_pool_token_email: "other@example.test" });
+      },
       chrome: {
         storage: { local: { get: async () => ({ ...state }), set: async (value: Record<string, unknown>) => { writes.push(value); Object.assign(state, value); } } },
         tabs: { query: async () => [{ id: 3, url: "https://lovable.dev/projects/fixture-project" }], sendMessage: (_id: number, msg: { type: string }) => { messages.push(msg.type); } },
         scripting: { executeScript: async (details: { args?: unknown[] }) => {
-          scripts += 1;
-          // A renewal lands while the original finishing steps are still running.
-          if (scripts === 1 && renewal === "same") Object.assign(state, { zokys_pool_access_token: "renewed-fixture-token" });
-          if (scripts === 1 && renewal === "other") Object.assign(state, { zokys_pool_access_token: "other-fixture-token", zokys_pool_token_email: "other@example.test" });
           if (details.args) injected.push(details.args);
           return [];
         } },

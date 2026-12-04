@@ -1,4 +1,9 @@
 # Extension merge
+## Prompt routing investigation
+- [ ] Compare reference and current prompt/session routing before and after switching; reproduce identity or dispatch regressions and restore only verified missing behavior.
+- [ ] Verify prompt text, selected-account session handshake, renewal, reload and account return in both editions; rebuild both downloads.
+- [ ] Confirm real Eklas allowance and prompt execution — requires the user's authorized live Lovable session and account allowance.
+
 ## Switch completion restoration (6.38.40)
 - [x] Diff current switch path against 6.38.28 and 6.38.31; restore finishing steps that a same-account token renewal could abort, case-insensitive invite matching, separate PUT/Worker deadlines, baseline session reset on unconfirmed invites, and baseline Switching screen timing.
 - [x] Rebuild both editions; 103 tests and all installed-browser suites pass for both.
