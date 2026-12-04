@@ -40,6 +40,9 @@
       });
       return true;
     }
+    (async function () {
+    const state = await chrome.storage.local.get(["trivis_lic_ok", "trivis_license_key", "trivis_lic_expires", "zokys_extension_locked"]);
+    if (!globalThis.LXLicensePolicy.active(state)) { respond({ ok: false, reason: "not_licensed" }); return; }
     const check = core.validateInstructionsText(message.text);
     if (!check.ok) { respond({ ok: false, reason: check.reason }); return false; }
     const request = core.createInstructionsRequest(message.text, true);
@@ -56,6 +59,7 @@
         else chrome.tabs.create({ url: core.INSTRUCTIONS_URL, active: true }, done);
       });
     });
+    })().catch(function () { respond({ ok: false }); });
     return true;
   });
 })();

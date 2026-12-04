@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LovableXPro",
-  "version": "6.38.35",
+  "version": "6.38.36",
   "description": "LovableXPro \u2014 premium Lovable assistant.",
   "author": "LovableXPro",
   "permissions": [
@@ -63,6 +63,7 @@
         "https://*.lovable.dev/*"
       ],
       "js": [
+        "scripts/content/license-client.js",
         "scripts/shared/dual-mode-core.js",
         "scripts/content/lovablexpro-stop-relay.js",
         "scripts/content/zokys-pool-fetch-patch.js",
@@ -78,9 +79,11 @@
         "https://lovable.dev/*"
       ],
       "js": [
+        "scripts/shared/license-policy.js",
         "scripts/shared/dual-mode-core.js",
         "scripts/content/zokys-pool-bridge.js",
-        "scripts/content/dual-mode-bridge.js"
+        "scripts/content/dual-mode-bridge.js",
+        "scripts/content/license-bridge.js"
       ],
       "run_at": "document_start",
       "world": "ISOLATED",
@@ -92,6 +95,8 @@
         "https://lovable.dev/*"
       ],
       "js": [
+        "scripts/shared/license-policy.js",
+        "scripts/content/license-bridge.js",
         "scripts/shared/dual-mode-core.js",
         "scripts/content/zokys-features-real.js",
         "scripts/content/zokys-ui-polish.js",

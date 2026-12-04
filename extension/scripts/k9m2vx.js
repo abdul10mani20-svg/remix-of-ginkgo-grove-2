@@ -94,7 +94,7 @@ const HEARTBEAT_MINUTES = 1;
 
 /* Re-injection after navigation or a switch runs only the modern Eklas router.
  * The legacy obfuscated method scripts raced the single send pipeline. */
-const ZOKYS_FREEZE_MAIN = ["scripts/content/zokys-pool-fetch-patch.js"];
+const ZOKYS_FREEZE_MAIN = ["scripts/content/license-client.js", "scripts/content/zokys-pool-fetch-patch.js"];
 const ZOKYS_FREEZE_ISOLATED = [];
 const FREEZE_SCRIPTS_MAIN = ZOKYS_FREEZE_MAIN;
 const FREEZE_SCRIPTS_ISOLATED = ZOKYS_FREEZE_ISOLATED;
@@ -380,7 +380,7 @@ async function injectPoolPatchIntoTab(tabId) {
     await chrome.scripting.executeScript({
       target: { tabId, allFrames: false },
       world: "MAIN",
-      files: ["scripts/content/zokys-pool-fetch-patch.js"]
+      files: ["scripts/content/license-client.js", "scripts/content/zokys-pool-fetch-patch.js"]
     });
   } catch (_) {}
 }
@@ -645,6 +645,7 @@ async function getLovableSessionToken() {
 }
 
 async function executeAccountSwitch(inviteUrl) {
+  if (!await isLicensed()) return { ok: false, error: "not_licensed" };
   /* ── FoxGEN Pro Pool Switch v3 ───────────────────────────────────────────────
    * Architecture (same as LastZone's VPS approach, but using CF Worker):
    *
@@ -757,6 +758,7 @@ async function executeAccountSwitch(inviteUrl) {
      * because that would log the main account out. Instead we open a hidden bg tab,
      * inject pool JWT only into THAT tab, then navigate it to the project URL.
      * "Anyone with link can edit" is already ON → Lovable adds pool automatically. */
+    await globalThis.LXMainAccount.capture();
     await chrome.storage.local.set({
       zokys_pool_access_token:  poolToken,
       zokys_pool_refresh_token: poolRefresh,
@@ -805,6 +807,7 @@ async function executeAccountSwitch(inviteUrl) {
       }
     } catch (_) {}
 
+    if ((await chrome.storage.local.get("zokys_pool_access_token")).zokys_pool_access_token !== poolToken) return;
     /* ── Step 3: invite pool as collaborator via DOM automation (Share dialog) ─
      *
      * Lovable has NO public REST API for adding collaborators — every guessed
@@ -830,6 +833,7 @@ async function executeAccountSwitch(inviteUrl) {
       console.warn("[FoxGEN] DOM invite dispatch error:", e.message);
     }
 
+    if ((await chrome.storage.local.get("zokys_pool_access_token")).zokys_pool_access_token !== poolToken) return;
     /* ── Step 4: finish — clear pending, notify main tab ─────────────────── */
     await chrome.storage.local.set({
       zokys_switch_step:    "done",
@@ -848,6 +852,7 @@ async function executeAccountSwitch(inviteUrl) {
         if (!t.id) continue;
         try {
           chrome.tabs.sendMessage(t.id, { type: "ZOKYS_POOL_TOKEN_READY" });
+          if ((await chrome.storage.local.get("zokys_pool_access_token")).zokys_pool_access_token !== poolToken) return;
           /* Inject FOXGEN_TOKEN_READY into page via scripting so MAIN world fetch
            * patch receives it and calls bootstrapLovableSession immediately */
           chrome.scripting.executeScript({
@@ -1133,6 +1138,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
         const poolData = await poolResp.json().catch(() => null);
         if (poolData && poolData.ok && poolData.id_token) {
+          if (!await isLicensed()) { sendResponse({ ok: false, error: "not_licensed" }); return; }
+          await globalThis.LXMainAccount.capture();
           await chrome.storage.local.set({
             zokys_pool_access_token: poolData.id_token,
             zokys_pool_token_at:     Date.now(),
@@ -1421,6 +1428,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     (async () => {
       const reply = (payload) => { try { sendResponse(payload); } catch (_) {} };
       try {
+        if (!await isLicensed()) { reply({ ok: false, error: "not_licensed" }); return; }
         const { message, projectId, extra } = msg;
         if (!message || !projectId) {
           reply({ ok: false, error: "Missing message or projectId" });

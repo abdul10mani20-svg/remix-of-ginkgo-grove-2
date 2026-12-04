@@ -1,16 +1,17 @@
 """Local browser regressions; fixtures do not prove signed-in Lovable behavior."""
 import asyncio
+import os
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get("LXP_EXTENSION_DIR", Path(__file__).resolve().parents[1]))
 PROJECT = "2a9bb4a3-9c04-417d-9083-03ad487bd1d7"
 URL = "https://lovable.dev/projects/" + PROJECT
 SCREENSHOTS = Path("/tmp/browser/extension-merge")
 SCREENSHOTS.mkdir(parents=True, exist_ok=True)
 
 MOCK = """
-window.saved = {}; window.listeners = []; window.runtimeListeners = [];
+window.saved = {trivis_lic_ok:true,trivis_license_key:"fixture-license",trivis_lic_expires:"2099-01-01T00:00:00Z"}; window.listeners = []; window.runtimeListeners = [];
 window.chrome = {
  storage: {local: {
   get(keys, callback) {const data={}; for(const key of keys)data[key]=saved[key]; if(callback)callback(data); else return Promise.resolve(data);},
@@ -50,6 +51,7 @@ async def fixture(browser, width=1280):
     await page.route("https://lovable.dev/**", lambda route: route.fulfill(body=FIXTURE, content_type="text/html"))
     await page.goto(URL)
     await page.add_script_tag(content=MOCK)
+    await script(page, "scripts/shared/license-policy.js")
     return page
 
 async def main():
@@ -102,6 +104,7 @@ async def main():
         await page.route("https://lovable.dev/settings/personal-instructions", lambda route: route.fulfill(body='<!doctype html><label for="instructions">Personal instructions</label><textarea id="instructions" aria-label="Personal instructions"></textarea><p role="status">Unsaved</p><script>document.querySelector("textarea").oninput=()=>{document.querySelector("[role=status]").textContent="Saved";};</script>', content_type="text/html"))
         await page.goto("https://lovable.dev/settings/personal-instructions")
         await page.add_script_tag(content=MOCK)
+        await script(page, "scripts/shared/license-policy.js")
         await script(page, "scripts/shared/dual-mode-core.js")
         await page.evaluate("saved.lx_pending_instructions=LXDualMode.createInstructionsRequest('Wait for buildit before implementing.',true)")
         await script(page, "scripts/content/dual-mode-instructions.js")

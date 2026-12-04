@@ -209,6 +209,10 @@
     });
   }
 
+  window.addEventListener("LX_LICENSE_REQUIRED", function () {
+    status(function (ok) { if (!ok) showGate(); });
+  });
+
   function boot() {
     try {
       chrome.storage.local.get(["trivis_lic_ok", "trivis_license_key"], function (s) {

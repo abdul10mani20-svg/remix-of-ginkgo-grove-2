@@ -7,13 +7,13 @@ import { describe, it, expect } from "vitest";
 const root = resolve("extension");
 const read = (name: string) => readFileSync(resolve(root, name), "utf8");
 const baseline = JSON.parse(readFileSync("scripts/extension-baseline.json", "utf8")) as Record<string, string>;
-const changed = new Set(["manifest.json", "index.html", "scripts/content/foxgen_prompt_file.js", "scripts/content/zokys-chat-send.js", "scripts/content/zokys-pool-fetch-patch.js", "scripts/content/trivis-vx-bar.js", "scripts/k9m2vx.js"]);
+const changed = new Set(["manifest.json", "index.html", "scripts/content/foxgen_prompt_file.js", "scripts/content/zokys-chat-send.js", "scripts/content/zokys-pool-fetch-patch.js", "scripts/content/trivis-vx-bar.js", "scripts/content/trivis-gate.js", "scripts/k9m2vx.js"]);
 const context: Record<string, any> = {};
 runInNewContext(read("scripts/shared/dual-mode-core.js"), context);
 const core = context["LXDualMode"];
 
 describe("Stable extension merge", () => {
-  it("preserves every original file outside the five intentional integration files", () => {
+  it("preserves every original file outside the explicit integration allowlist", () => {
     for (const [name, hash] of Object.entries(baseline)) {
       if (changed.has(name)) continue;
       expect(createHash("sha256").update(readFileSync(resolve(root, name))).digest("hex"), name).toBe(hash);

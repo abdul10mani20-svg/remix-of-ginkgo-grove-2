@@ -320,7 +320,10 @@
           return;
         }
         running = true;
-        applyRequest(request).catch(function () {
+        (async function () {
+          if (!window.LXLicense || !await window.LXLicense.requireActive()) { finish(request, false, { reason: "not_licensed" }); return; }
+          await applyRequest(request);
+        })().catch(function () {
           toast("Something went wrong while saving your Instructions.", "error");
           finish(request, false, { reason: "unexpected" });
         }).finally(function () { running = false; });

@@ -2126,6 +2126,21 @@
       '</div></div>'
     ].join("");
     document.documentElement.appendChild(ov);
+    window.__zokysBackToMainAccount = function () {
+      var button = ov.querySelector("#zk-sw-back-main");
+      if (button.disabled) return;
+      button.disabled = true;
+      chrome.runtime.sendMessage({ type: "ZOKYS_RESTORE_MAIN_ACCOUNT" }, function (response) {
+        button.disabled = false;
+        if (chrome.runtime.lastError || !response || !response.ok) {
+          toast(response && response.error || "Main account could not be restored. Please try again.");
+          return;
+        }
+        window.dispatchEvent(new CustomEvent("__foxgen_pool_clear__", { detail: { reason: "Main account restored" } }));
+        ov.remove();
+        toast("Main account restored");
+      });
+    };
     var backMain = ov.querySelector("#zk-sw-back-main");
     if (backMain) {
       backMain.onclick = function () {

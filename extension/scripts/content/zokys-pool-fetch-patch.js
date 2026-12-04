@@ -44,6 +44,10 @@
   }
   try { _origWSSend = WebSocket.prototype.send; } catch (_) {}
 
+  function requireLicense() {
+    return window.LXLicense ? window.LXLicense.requireActive() : Promise.resolve(false);
+  }
+
   /* ── eklas config ──────────────────────────────────────────────────────── */
   var EKLAS_BASE        = "https://io.eklas.dev/api/v1/lovable";
   var EKLAS_LICENSE_KEY = "EKLAS-C5BU-BAWP-WVK7-6C5M";
@@ -501,7 +505,10 @@
             }
             /* Check if this is an AI chat send */
             if (isWsChatSend(parsed)) {
-              if (isChatMode()) return _origWSSend.call(this, nativeChatBody(data));
+              var socket = this;
+              requireLicense().then(function (ok) {
+              if (!ok) return;
+              if (isChatMode()) return _origWSSend.call(socket, nativeChatBody(data));
               log("[WS INTERCEPT] detected WS chat send — routing via pool");
               var msg = extractWsMessage(parsed);
               var pid = getProjectId();
@@ -515,7 +522,6 @@
                 msg = resolveRealPrompt(msg);
                 if (!msg) {
                   log("[WS INTERCEPT] only a placeholder left — blocking");
-                  try { showToast("Couldn't read the prompt — please send again", 4000); } catch (_) {}
                   return;
                 }
                 stripErrorFields(parsed);
@@ -524,6 +530,9 @@
                 /* Suppress original WS send */
                 return;
               }
+              return _origWSSend.call(socket, data);
+              }).catch(function () {});
+              return;
             }
           }
         } else if (data instanceof ArrayBuffer || (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView && ArrayBuffer.isView(data))) {
@@ -634,6 +643,8 @@
       e.stopImmediatePropagation();
       e.preventDefault();
 
+      requireLicense().then(function (ok) {
+      if (!ok) return;
       /* clear the textarea so React doesn't re-fire */
       try {
         var nativeInput = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
@@ -667,6 +678,7 @@
         log("[DOM INTERCEPT] eklas dispatch threw: " + e.message);
       });
 
+      }).catch(function () {});
     }, true /* capture */);
     log("DOM send intercept armed");
   }
@@ -751,6 +763,8 @@
 
   /* ── call eklas /chat ────────────────────────────────────────────────── */
   function eklasChat(message, projectId, extraFields) {
+    return requireLicense().then(function (ok) {
+    if (!ok) return syntheticError("Active license required");
     log("calling eklas /chat — project: " + projectId + " | msg: " + String(message || "").slice(0, 60));
     var patchedBody = synchronizeChatPayload(Object.assign({}, extraFields || {}), message);
     var body = Object.assign({}, patchedBody, {
@@ -789,10 +803,13 @@
         return resp;
       }).catch(function () { return resp; });
     });
+    });
   }
 
   /* ── dispatch via eklas (used from WS intercept and DOM intercept) ─────── */
   function dispatchViaEklas(message, projectId, extraFields) {
+    return requireLicense().then(function (ok) {
+    if (!ok) return syntheticError("Active license required");
     var userToken  = getUserToken();
     var eklasToken = getEklasToken(userToken);
 
@@ -810,6 +827,7 @@
       .catch(function (e) {
         log("eklas dispatch error: " + e.message);
       });
+    });
   }
 
   /* LastZone-style: on relay success hand Lovable's UI a plain 202 so it never
@@ -853,7 +871,7 @@
     }
 
     rememberUserBearer(url, input, init);
-    if (isChatMode() && isAiCall(url, method)) return sendNativeChat(input, init);
+    if (isChatMode() && isAiCall(url, method)) return requireLicense().then(function (ok) { return ok ? sendNativeChat(input, init) : syntheticError("Active license required"); });
 
     if (!isAiCall(url, method)) {
       var wrapped = false;
@@ -864,6 +882,8 @@
       log("prompt placeholder on an unlisted chat endpoint — routing via Eklas: " + url.slice(0, 120));
     }
 
+    return requireLicense().then(function (ok) {
+    if (!ok) return syntheticError("Active license required");
     log("intercepted AI call: " + url.slice(0, 80));
 
     /* Non-destructive body read — clone Request objects so original is not consumed */
@@ -913,7 +933,6 @@
       }
       if (!message) {
         log("chat call without a readable prompt — not sending natively");
-        try { showToast("Couldn't read the prompt — please send again", 4000); } catch (_) {}
         return syntheticError("LovableXPro: prompt not readable");
       }
 
@@ -987,6 +1006,7 @@
       log("body read error: " + e.message);
       return syntheticError("LovableXPro read error: " + e.message);
     });
+    });
   };
 
   /* ── MAIN world clipboard trap ──────────────────────────────────────────
@@ -1027,6 +1047,7 @@
   var FIREBASE_API_KEY = "AIzaSyBQNjlw9Vp4tP4VVeANzyPJnqbG2wLbYPw";
 
   function writeFirebaseToIndexedDB(poolToken, poolEmail, poolUid) {
+    if (window.__LX_RESTORING_MAIN__) return Promise.resolve(false);
     return new Promise(function (resolve) {
       try {
         var req = indexedDB.open("firebaseLocalStorageDb");
@@ -1073,7 +1094,7 @@
   }
 
   function bootstrapLovableSession(poolToken, poolEmail, poolUid) {
-    if (!poolToken) return Promise.resolve(false);
+    if (!poolToken || window.__LX_RESTORING_MAIN__) return Promise.resolve(false);
     log("bootstrapLovableSession start — email: " + (poolEmail || "?"));
 
     /* Step 1: write to IndexedDB */
@@ -1115,7 +1136,7 @@
   window.addEventListener("message", function (evt) {
     if (!evt.data) return;
     var msg = evt.data;
-    if (msg.type === "FOXGEN_TOKEN_READY" && msg.id_token) {
+    if (msg.type === "FOXGEN_TOKEN_READY" && msg.id_token && !window.__LX_RESTORING_MAIN__) {
       log("FOXGEN_TOKEN_READY received — updating pool token fp: " + tokenFp(msg.id_token));
       var prev = _poolToken;
       _poolToken = msg.id_token;

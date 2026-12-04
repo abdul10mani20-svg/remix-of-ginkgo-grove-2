@@ -8,3 +8,13 @@
 - [x] Verify first-switch regressions and package the updated extension (6.38.35); local invitation layouts and app download passed.
 
 Verification boundary: signed-in live Lovable sending, account switching, live quota replies and server cancellation require the user's browser/session.
+
+## Security and main-account update
+- [x] Remove unreadable-prompt toast without changing prompt resolution.
+- [x] Guard prompt and Dual Mode/Master Prompt actions using the existing Happy Little license state.
+- [x] Back up original browser auth before pool bootstrap and restore it from Back to main account.
+- [x] Package readable and MV3-compatible protected ZIPs and offer both downloads.
+- [x] Run regression, packaging, and browser checks; document live-session verification limits.
+
+Local checks: 33 automated tests; readable/protected browser fixtures; actual Chromium MV3 startup, cross-world licensing and main-account restore/reload with test-only sessions; desktop/mobile download checks.
+Live Lovable account exchange, real-cookie renewal and real-license revocation still require the user’s signed-in browser; no live end-to-end guarantee is claimed.

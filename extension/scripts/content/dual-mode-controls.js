@@ -793,6 +793,7 @@
   }
 
   async function switchNativeMode(desired) {
+    if (!window.LXLicense || !await window.LXLicense.requireActive()) return "failed";
     const trigger = findModeTrigger();
     const log = [];
     if (!trigger) {
@@ -1175,6 +1176,7 @@
   }
 
   async function sendPrompt(mode, text, successMessage) {
+    if (!window.LXLicense || !await window.LXLicense.requireActive()) { setStatus("Active license required.", true); return false; }
     if (sending) return false;
     const value = String(text || "");
     if (!value.trim()) {
@@ -1218,7 +1220,8 @@
   window.__lxSendDualModePrompt = sendPrompt;
 
   /* The Master Prompt goes to Lovable's Personal Instructions, never the chat. */
-  function applyToInstructions(text) {
+  async function applyToInstructions(text) {
+    if (!window.LXLicense || !await window.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
     const check = core && core.validateInstructionsText ? core.validateInstructionsText(text) : { ok: !!String(text || "").trim() };
     if (!check.ok) {
       setStatus(check.reason === "too_long"
@@ -1327,15 +1330,17 @@
     panel.insertBefore(style, body);
     panel.insertBefore(controls, body);
 
-    document.getElementById("lx-pill-chat").addEventListener("click", function (event) {
+    document.getElementById("lx-pill-chat").addEventListener("click", async function (event) {
       event.preventDefault();
       event.stopPropagation();
+      if (!window.LXLicense || !await window.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
       setActiveMode("chat", true);
       setStatus("Chat Mode active");
     });
-    document.getElementById("lx-pill-build").addEventListener("click", function (event) {
+    document.getElementById("lx-pill-build").addEventListener("click", async function (event) {
       event.preventDefault();
       event.stopPropagation();
+      if (!window.LXLicense || !await window.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
       setActiveMode("build", true);
       setStatus("Build Mode active");
     });

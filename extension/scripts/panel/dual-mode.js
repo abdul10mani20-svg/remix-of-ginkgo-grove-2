@@ -110,12 +110,14 @@
       if (!specDirty) specTextarea.value = (stored && stored.lx_master_prompt) || core.DEFAULT_MASTER_PROMPT;
     });
 
-    chatBtn.addEventListener("click", function () {
+    chatBtn.addEventListener("click", async function () {
+      if (!globalThis.LXLicense || !await globalThis.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
       saveMode("chat");
       setStatus("Chat Mode active — prompts use the full native chat text.");
     });
 
-    buildBtn.addEventListener("click", function () {
+    buildBtn.addEventListener("click", async function () {
+      if (!globalThis.LXLicense || !await globalThis.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
       saveMode("build");
       setStatus("Build Mode active — short build commands use the existing pipeline.");
     });
@@ -125,19 +127,22 @@
       setStatus("Unsaved changes · " + countLabel(specTextarea.value), specTextarea.value.length > core.INSTRUCTIONS_MAX_CHARS);
     });
 
-    saveSpecBtn.addEventListener("click", function () {
+    saveSpecBtn.addEventListener("click", async function () {
+      if (!globalThis.LXLicense || !await globalThis.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
       if (saveMasterPrompt() === null) return;
       saveSpecBtn.textContent = "Saved!";
       setStatus("Master Prompt saved.");
       setTimeout(function () { saveSpecBtn.textContent = "Save Prompt"; }, 1500);
     });
 
-    applyBtn.addEventListener("click", function () {
+    applyBtn.addEventListener("click", async function () {
+      if (!globalThis.LXLicense || !await globalThis.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
       const text = saveMasterPrompt();
       if (text !== null) applyToInstructions(text);
     });
 
-    sendBuilditBtn.addEventListener("click", function () {
+    sendBuilditBtn.addEventListener("click", async function () {
+      if (!globalThis.LXLicense || !await globalThis.LXLicense.requireActive()) { setStatus("Active license required.", true); return; }
       sendToActiveTab("build", core.BUILD_COMMAND);
     });
 

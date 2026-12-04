@@ -31,8 +31,11 @@ use the editor.
 
 ## Extension packaging
 - Keep extension runtime source under `extension/` and package it with `scripts/package-extension.py`; the web app only distributes the ZIP.
-- Load the stable background worker unchanged through an additive entry before the instructions handler; this isolates new controls from the original services.
+- Load original background services first through an additive entry; keep security and main-account backup/restore in separate helpers with narrowly scoped switch hooks to preserve original routing.
 - Keep mode guards additive and restricted to explicit Chat selection; the existing Build pipeline remains authoritative.
 - Validate baseline hashes in `src/test/extension-merge.test.ts` for files outside the explicit merge allowlist; this prevents accidental donor service transplants.
 - Restrict cancel replay to secure Lovable URLs for the current project; stored page data must not redirect credentials.
 - Keep invite-accept compatibility fixes local to the existing switch handlers; match stored tokens to the invited email and separate visual shield expiry from background completion to preserve the original exchange.
+- Keep separate MAIN requester and ISOLATED license-policy entry paths; Chrome can skip a duplicate document-start script across worlds. Read extension storage for each protected action and expose status only, never license keys.
+- Capture full Firebase auth records, legacy auth storage, and Lovable auth cookies before publishing pool tokens; check restore writes before clearing pool state and retain backups on failures rather than inventing a missing main session.
+- Generate both release ZIPs from one source revision; preserve serialized Chrome scripting functions outside obfuscator closures so protected builds remain executable under MV3.
