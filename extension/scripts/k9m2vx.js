@@ -673,6 +673,7 @@ async function executeAccountSwitch(inviteUrl) {
 
   /* ── Step 1: call CF worker — pass invite_url so worker can accept it ── */
   let poolData = null;
+  let poolStatus = 0;
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 20000);
@@ -691,6 +692,7 @@ async function executeAccountSwitch(inviteUrl) {
         } catch (_) {}
       }
 
+      const licKey = String(((await chrome.storage.local.get([TOKEN_KEY])) || {})[TOKEN_KEY] || "").trim();
       poolResp = await fetch(FOXGEN_POOL_WORKER_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -703,18 +705,28 @@ async function executeAccountSwitch(inviteUrl) {
           inviteUrl:     targetUrl || "",
           projectId:     currentProjectId,
           project_id:    currentProjectId,
+          license_key:   licKey,
+          licenseKey:    licKey,
         }),
         signal: ctrl.signal
       });
     } finally {
       clearTimeout(timer);
     }
+    poolStatus = poolResp.status;
     poolData = await poolResp.json().catch(() => null);
   } catch (e) {
     return { ok: false, error: e.name === "AbortError" ? "Pool worker timeout" : "Pool worker error: " + String(e.message || e) };
   }
 
   if (!poolData) return { ok: false, error: "Pool worker returned empty response." };
+  /* Worker said no (no switches left / license refused): stop before any session change. */
+  if (poolData.ok === false && (poolStatus === 429 || poolStatus === 403 || poolStatus === 400 || poolData.error === "DAILY_SWITCH_LIMIT_REACHED")) {
+    let msg = String(poolData.message || poolData.error || "Switch not allowed.");
+    const next = Date.parse(poolData.next_switch_available_at || poolData.nextResetAt || (poolData.quota && poolData.quota.nextResetAt) || "");
+    if (poolStatus === 429 && Number.isFinite(next)) msg = "No switches available. Next switch resets at " + new Date(next).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) + ".";
+    return { ok: false, error: msg, quota_exhausted: poolStatus === 429 };
+  }
 
   const email    = String(poolData.email || "").trim();
   const password = String(poolData.password || POOL_DEFAULT_PASS).trim();
@@ -1113,7 +1125,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           poolResp = await fetch(FOXGEN_POOL_WORKER_URL_CONST, {
             method: "POST",
             headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({}),
+            body: JSON.stringify((function (k) { return k ? { license_key: k, licenseKey: k } : {}; })(String(((await chrome.storage.local.get([TOKEN_KEY])) || {})[TOKEN_KEY] || "").trim())),
             signal: ctrl.signal
           });
         } finally {

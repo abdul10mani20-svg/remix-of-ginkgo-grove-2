@@ -45,6 +45,7 @@
     const request = core.createInstructionsRequest(message.text, true);
     if (!request) { respond({ ok: false, reason: "empty" }); return false; }
     if (Number.isInteger(message.returnTabId)) request.returnTabId = message.returnTabId;
+    else if (sender.tab && Number.isInteger(sender.tab.id) && !/\/settings\/personal-instructions/.test(sender.url || "")) request.returnTabId = sender.tab.id;
     chrome.storage.local.set({ lx_pending_instructions: request, lx_master_prompt: request.text }, function () {
       if (chrome.runtime.lastError) { respond({ ok: false }); return; }
       chrome.tabs.query({ url: [core.INSTRUCTIONS_URL + "*"] }, function (tabs) {
