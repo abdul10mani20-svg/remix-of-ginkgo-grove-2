@@ -87,3 +87,46 @@ describe("Pool bridge updates", () => {
     expect(events[0]?.detail).toMatchObject({ token: "same-fixture-token", email: "pool@example.test", fresh: true });
   });
 });
+
+describe("Background prompt dispatch", () => {
+  const background = readFileSync("extension/scripts/k9m2vx.js", "utf8");
+  async function dispatch(renewed: boolean, handshakeStatus: number, changed = false) {
+    const fetch = vi.fn(async (_url: string) => {
+      if (changed) state.zokys_pool_access_token = "newer-pool-fixture-token";
+      return new Response(JSON.stringify({ ok: true }), { status: handshakeStatus });
+    });
+    const state = { zokys_pool_access_token: "selected-pool-fixture-token", zokys_pool_token_email: "pool@example.test" };
+    const refresh = vi.fn(async () => ({ ok: renewed, selected: true }));
+    const response = await new Promise<Record<string, unknown>>(reply => {
+      runInNewContext("(function(msg,sendResponse){" + section(background, '  if (msg.type === "FOXGEN_DISPATCH_PROMPT")', '  if (msg.type === "TRIVIS_SWITCH_ACCOUNT"') + "})(msg,reply)", {
+        msg: { type: "FOXGEN_DISPATCH_PROMPT", message: "Background fixture prompt", projectId: "fixture-project" }, reply,
+        isLicensed: async () => true, LXPoolSession: { refresh }, fetch,
+        sameAccountEmail: (a: string, b: string) => a.toLowerCase() === b.toLowerCase(),
+        console: { log() {}, warn() {}, error() {} },
+        chrome: { storage: { local: { get: async () => ({ ...state }) } } },
+      });
+    });
+    return { fetch, refresh, response };
+  }
+  it("blocks all dispatch when guarded renewal fails", async () => {
+    const f = await dispatch(false, 200);
+    expect(f.refresh).toHaveBeenCalledWith(false);
+    expect(f.fetch).not.toHaveBeenCalled();
+    expect(f.response["ok"]).toBe(false);
+  });
+  it("does not send chat under a previous session after a rejected handshake", async () => {
+    const f = await dispatch(true, 401);
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    expect(f.response["ok"]).toBe(false);
+  });
+  it("does not dispatch after another switch changes the selected account", async () => {
+    const f = await dispatch(true, 200, true);
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    expect(f.response["ok"]).toBe(false);
+  });
+  it("sends a confirmed session before the background prompt", async () => {
+    const f = await dispatch(true, 200);
+    expect(f.fetch.mock.calls.map(call => call[0].split("/").at(-1))).toEqual(["session", "chat"]);
+    expect(f.response["ok"]).toBe(true);
+  });
+});

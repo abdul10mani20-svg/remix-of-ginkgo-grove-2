@@ -69,8 +69,14 @@ async def main():
   page.on('console',lambda m: diagnostics.append(m.text) if any(t in m.text for t in ['body read error','session not ready','renewal','synthetic error','parsed —','pool session','syncing session']) else None)
   await page.goto(URL,wait_until='domcontentloaded')
   await page.wait_for_function('window.LXLicense && window.__lovablexproPromptFileEngine__')
+  # Seed an actual Firebase auth record so the normal pre-switch backup exists.
+  await page.evaluate("""async()=>{
+   const db=await new Promise(resolve=>{const r=indexedDB.open('firebaseLocalStorageDb',1);r.onupgradeneeded=()=>r.result.createObjectStore('firebaseLocalStorage',{keyPath:'fbase_key'});r.onsuccess=()=>resolve(r.result)});
+   await new Promise(resolve=>{const t=db.transaction('firebaseLocalStorage','readwrite');t.objectStore('firebaseLocalStorage').put({fbase_key:'firebase:authUser:fixture:[DEFAULT]',value:{uid:'main-fixture',email:'main@example.test',stsTokenManager:{accessToken:fixtureMainToken,refreshToken:'main-refresh-fixture',expirationTime:Date.now()+3600000}}});t.oncomplete=resolve});db.close();
+  }""")
   await page.evaluate("window.__LX_ACTIVE_MODE__='build';window.fixtureInitialFetch=window.fetch")
   async def send(text,account):
+   await page.wait_for_function('!window.__lxpSendInProgress')
    before=len([r for r in traffic if r['endpoint']=='chat'])
    await page.get_by_role('textbox',name='Project prompt',exact=True).fill(text)
    await page.get_by_role('button',name='Send message',exact=True).click()
@@ -114,6 +120,13 @@ async def main():
   await page.wait_for_timeout(200)
   await send('Same-token renewal must restore pool routing, not use the main account.','pool-fixture-2')
   assert await worker.evaluate('fixtureRefreshes')==1
+  before=len([r for r in traffic if r['endpoint']=='chat'])
+  await page.evaluate("WebSocket.prototype.send.call({},JSON.stringify({type:'chat',message:'WebSocket selected-account fixture'}))")
+  for _ in range(50):
+   if len([r for r in traffic if r['endpoint']=='chat'])>before:break
+   await page.wait_for_timeout(100)
+  assert traffic[-1]['endpoint']=='chat' and traffic[-1]['account']=='pool-fixture-2'
+  assert traffic[-1]['body']['message']=='WebSocket selected-account fixture'
   # A failed renewal blocks sending and keeps the stored selected account.
   before=len(traffic)
   await worker.evaluate('fixtureRefreshRejected=true;chrome.storage.local.set({zokys_pool_token_at:Date.now()-56*60000})')
@@ -121,9 +134,20 @@ async def main():
   assert await page.evaluate('failedRenewalStatus')==500
   assert len(traffic)==before
   assert await worker.evaluate("(async()=>(await chrome.storage.local.get('zokys_pool_access_token')).zokys_pool_access_token)()")=='pool-fixture-2'
+  await page.get_by_title('License',exact=True).click()
+  await page.get_by_role('button',name='Account Switch',exact=True).click()
+  async with page.expect_navigation(wait_until='domcontentloaded'):
+   await page.get_by_role('button',name='Back to your main account',exact=False).click()
+  await page.wait_for_function('window.LXLicense && window.__lovablexproPromptFileEngine__ && !document.querySelector("#zokys-switch-modal")')
+  await page.evaluate("window.__LX_ACTIVE_MODE__='build'")
+  for _ in range(50):
+   if not await worker.evaluate("(async()=>(await chrome.storage.local.get('zokys_pool_access_token')).zokys_pool_access_token)()") :break
+   await page.wait_for_timeout(100)
+  assert not await worker.evaluate("(async()=>(await chrome.storage.local.get('zokys_pool_access_token')).zokys_pool_access_token)()")
+  await send('After returning to main: restore original prompt identity.',main_token)
   await page.locator('h1').screenshot(path=str(OUT/(SOURCE.name+'-prompt-flow.png')))
   assert not errors,errors
-  print('PASS',SOURCE.name,'actual composer sends before/after two switches, full text, one dispatch, reload, same-token renewal and fail-closed renewal')
+  print('PASS',SOURCE.name,'actual composer sends before/after two switches, full text, one dispatch, reload, same-token renewal, WebSocket, failed renewal and main-account return')
   await context.close()
 
 asyncio.run(main())

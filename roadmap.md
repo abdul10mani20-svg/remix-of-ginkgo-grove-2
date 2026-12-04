@@ -1,7 +1,7 @@
 # Extension merge
 ## Prompt routing investigation
-- [ ] Compare reference and current prompt/session routing before and after switching; reproduce identity or dispatch regressions and restore only verified missing behavior.
-- [ ] Verify prompt text, selected-account session handshake, renewal, reload and account return in both editions; rebuild both downloads.
+- [x] Compare reference and current prompt/session routing before and after switching; reproduce stacked interceptors, crossed session/chat pairing and missed timestamp-only renewal; repair the alternative sender's unguarded renewal/handshake.
+- [x] Verify prompt text, selected-account session handshake, renewal, reload, WebSocket and post-return main identity in both installed 6.38.41 editions; all seven packaged browser suites pass, 111 automated tests pass, both desktop/mobile downloads verified.
 - [ ] Confirm real Eklas allowance and prompt execution — requires the user's authorized live Lovable session and account allowance.
 
 ## Switch completion restoration (6.38.40)

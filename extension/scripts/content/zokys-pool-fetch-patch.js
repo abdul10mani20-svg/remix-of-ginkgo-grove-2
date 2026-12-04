@@ -530,13 +530,9 @@
               log("[WS INTERCEPT] detected WS chat send — routing via pool");
               var msg = extractWsMessage(parsed);
               var pid = getProjectId();
-              /* Our own placeholder must never reach Lovable natively. */
-              if (msg && pid && !hasEklasToken() && isPlaceholderPrompt(msg)) {
-                log("[WS INTERCEPT] no token yet — blocking native placeholder send");
-                try { showToast("LovableXPro: syncing session — please send again in a moment", 4000); } catch (_) {}
-                return;
-              }
-              if (msg && pid && hasEklasToken()) {
+              /* A stale bridge cache must not send under the main account.
+               * The shared dispatcher renews/waits before choosing the token. */
+              if (msg && pid) {
                 msg = resolveRealPrompt(msg);
                 if (!msg) {
                   log("[WS INTERCEPT] only a placeholder left — blocking");
@@ -842,8 +838,8 @@
     if (!ok) return syntheticError("Active license required");
     return refreshPoolSession(false).then(function (state) {
     if (!state.ok && state.selected) return syntheticError("Switched session needs renewal; your account has been kept.");
-    var userToken  = getUserToken();
-    var eklasToken = getEklasToken(userToken);
+    return _userTokenReady.then(function () { return waitForEklasToken(null, null, TOKEN_WAIT_MS); }).then(function (eklasToken) {
+    if (!eklasToken) return syntheticError("LovableXPro: session not ready");
     var retried = false;
 
     if (projectId !== _sessionSyncedProject || tokenIdentity(eklasToken) !== _sessionSyncedTokenHash) {
@@ -873,6 +869,7 @@
         log("eklas dispatch error: " + e.message);
         return syntheticError("Session could not be renewed; your selected account has been kept.");
       });
+    });
     });
     });
   }
