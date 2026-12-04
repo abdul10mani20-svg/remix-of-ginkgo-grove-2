@@ -2262,16 +2262,8 @@
               if (Object.keys(storagePayload).length) chrome.storage.local.set(storagePayload);
             } catch (_) {}
 
-            /* Show "Switched" on the bar switch button, restore after 2500ms */
-            try {
-              var swBtnEl = document.getElementById("vx-account-switch");
-              if (swBtnEl) {
-                swBtnEl.textContent = "Switched";
-                setTimeout(function () { try { swBtnEl.textContent = "Switch"; } catch (_) {} }, 2500);
-              }
-            } catch (_) {}
-
-            try { showSwitchShield("Switching…"); } catch (_) {}
+            /* A token response starts the invite; it is not confirmation of access.
+             * Do not reopen the shield or restart its four-second deadline. */
             try { toast("Switching…"); } catch (_) {}
 
             /* Dispatch to MAIN world to trigger autoAddCollaboratorViaDOM */
@@ -2282,27 +2274,8 @@
               } catch (_) {}
             }
 
-            /* Auto-hide shield after pool login completes (up to 90s) */
-            var shieldCheckInterval = setInterval(function() {
-              try {
-                chrome.storage.local.get(["zokys_switch_pending", "zokys_pool_harvested_at"], function(ss) {
-                  if (!ss || !ss.zokys_switch_pending) {
-                    clearInterval(shieldCheckInterval);
-                    try { hideSwitchShield(); } catch (_) {}
-                    if (ss && ss.zokys_pool_harvested_at) {
-                      chrome.storage.local.get(["zokys_pool_token_email"], function(te) {
-                        var em = (te && te.zokys_pool_token_email) || (res && res.email) || "pool account";
-                        toast("Switched");
-                      });
-                    }
-                  }
-                });
-              } catch (_) {}
-            }, 1500);
-            setTimeout(function () {
-              clearInterval(shieldCheckInterval);
-              try { hideSwitchShield(); } catch (_) {}
-            }, 95000);
+            /* Completion messages dismiss immediately. The shield's own timer
+             * only removes the visual indicator; it never cancels invite work. */
           });
         }
         /* Ping SW to wake it, then do switch */
@@ -2314,6 +2287,7 @@
     };
   }
 
+  var switchShieldTimer = null;
   function showSwitchShield(msg) {
     /* Never use rocket for switch — it blocks the whole page (pointer-events) */
     try {
@@ -2353,9 +2327,14 @@
       '<div class="zk-dots"><b></b><b></b><b></b></div>'
     ].join("");
     document.documentElement.appendChild(sh);
+    switchShieldTimer = setTimeout(function () { hideSwitchShield(); }, 4000);
   }
 
   function hideSwitchShield() {
+    if (switchShieldTimer !== null) {
+      clearTimeout(switchShieldTimer);
+      switchShieldTimer = null;
+    }
     try {
       if (typeof window.__zokysSendAnimHide === "function") window.__zokysSendAnimHide();
     } catch (_) {}
@@ -2380,7 +2359,11 @@
   /* ── FOXGEN_COLLABORATOR_READY — broadcast from SW after /accept confirms ── */
   chrome.runtime.onMessage.addListener(function (msg) {
     if (!msg || !msg.type) return;
-    if (msg.type === "FOXGEN_COLLABORATOR_READY") {
+    if (msg.type === "FOXGEN_SWITCH_FAILED") {
+      try { hideSwitchShield(); } catch (_) {}
+      try { toast(msg.error || "Switch did not finish."); } catch (_) {}
+    }
+    if (msg.type === "FOXGEN_SWITCH_COMPLETE" || (msg.type === "FOXGEN_COLLABORATOR_READY" && msg.accepted === true)) {
       try { toast("Switched"); } catch (_) {}
       try { hideSwitchShield(); } catch (_) {}
       try { if (typeof updateCounterUI === "function") updateCounterUI(10, 10); } catch (_) {}
@@ -3891,7 +3874,7 @@
       }
 
       /* SW confirmed pool account accepted invite — show final success state */
-      if (msg.type === "FOXGEN_COLLABORATOR_READY") {
+      if (msg.type === "FOXGEN_COLLABORATOR_READY" && msg.accepted === true) {
         try { toast("Switched"); } catch (_) {}
         try {
           chrome.storage.local.set({

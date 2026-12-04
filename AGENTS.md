@@ -35,3 +35,4 @@ use the editor.
 - Keep mode guards additive and restricted to explicit Chat selection; the existing Build pipeline remains authoritative.
 - Validate baseline hashes in `src/test/extension-merge.test.ts` for files outside the explicit merge allowlist; this prevents accidental donor service transplants.
 - Restrict cancel replay to secure Lovable URLs for the current project; stored page data must not redirect credentials.
+- Keep invite-accept compatibility fixes local to the existing switch handlers; match stored tokens to the invited email and separate visual shield expiry from background completion to preserve the original exchange.

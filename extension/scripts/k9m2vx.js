@@ -617,7 +617,7 @@ async function acceptInviteAsPool(projectIdOrUrl, poolToken) {
     });
     const data = await workerRes.json().catch(() => ({}));
     console.log("[FoxGEN] acceptInviteAsPool worker fallback response:", data);
-    return Boolean(data && data.ok);
+    return Boolean(workerRes.ok && data && data.ok !== false && data.accepted !== false && (data.ok === true || data.accepted === true));
   } catch (err) {
     console.error("[FoxGEN] acceptInviteAsPool worker fallback error:", err.message);
     return false;
@@ -1346,24 +1346,44 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const senderTabId = _sender && _sender.tab && _sender.tab.id;
     console.log("[FoxGEN SW] Received FOXGEN_INVITE_SENT for:", poolEmail, projectId);
 
-    const callAccept = function () {
-      return fetch("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept", {
+    const callAccept = async function () {
+      /* Use the token already minted by /switch, but never one for a different account. */
+      const stored = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+      const poolToken = stored.zokys_pool_token_email === poolEmail ? stored.zokys_pool_access_token || "" : "";
+      const controller = new AbortController();
+      const timeout = setTimeout(function () { controller.abort(); }, 10000);
+      try {
+      const res = await fetch("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: projectId, email: poolEmail, poolEmail: poolEmail })
-      }).then(function (res) { return res.json(); });
+        body: JSON.stringify({ projectId: projectId, email: poolEmail, poolEmail: poolEmail, poolToken: poolToken }),
+        signal: controller.signal
+      });
+      const data = await res.json();
+      return res.ok ? data : { ok: false, accepted: false, error: data && data.error || "Invite acceptance failed (HTTP " + res.status + ")." };
+      } finally { clearTimeout(timeout); }
+    };
+    const isAccepted = function (data) {
+      return Boolean(data && data.ok !== false && data.accepted !== false && (data.ok === true || data.accepted === true));
+    };
+    const notifyFailure = function (error) {
+      if (senderTabId) {
+        try { chrome.tabs.sendMessage(senderTabId, { type: "FOXGEN_SWITCH_FAILED", error: error || "Invite acceptance could not be confirmed." }); } catch (_) {}
+      }
     };
 
     /* Lovable may need a moment to register the invite — retry once if not accepted */
     callAccept()
     .then(function (data) {
-      if (data && data.ok && data.accepted) return data;
-      console.warn("[FoxGEN SW] /accept not accepted yet, retrying in 2s:", data);
+      if (isAccepted(data)) return data;
+      console.warn("[FoxGEN SW] /accept not accepted yet, retrying in 2s");
       return new Promise(function (r) { setTimeout(r, 2000); }).then(callAccept);
     })
-    .then(function (data) {
-      if (data && data.ok && data.accepted) {
-        console.log("[FoxGEN SW] Pool account accepted invite successfully:", data);
+    .then(async function (data) {
+      if (isAccepted(data)) {
+        console.log("[FoxGEN SW] Pool account accepted invite successfully");
+        await chrome.storage.local.set({ zokys_pool_session_dirty: true });
+        await chrome.storage.local.remove("zokys_pending_invite_email");
         const notify = function (tabId) {
           try { chrome.tabs.sendMessage(tabId, { type: "FOXGEN_SWITCH_COMPLETE", action: "FOXGEN_SWITCH_COMPLETE", poolEmail: poolEmail, projectId: projectId }); } catch (_) {}
           try { chrome.tabs.sendMessage(tabId, { type: "FOXGEN_COLLABORATOR_READY", accepted: true }); } catch (_) {}
@@ -1374,12 +1394,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         });
         try { sendResponse({ ok: true, accepted: true }); } catch (_) {}
       } else {
-        console.error("[FoxGEN SW] Worker /accept returned error:", data);
+        console.error("[FoxGEN SW] Worker /accept did not confirm acceptance");
+        notifyFailure(data && data.error);
         try { sendResponse({ ok: false, accepted: false, error: data && data.error }); } catch (_) {}
       }
     })
     .catch(function (err) {
       console.error("[FoxGEN SW] Error calling /accept:", err);
+      notifyFailure(err.message);
       try { sendResponse({ ok: false, error: err.message }); } catch (_) {}
     });
 
