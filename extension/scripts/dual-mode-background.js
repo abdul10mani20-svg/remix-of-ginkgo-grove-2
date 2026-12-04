@@ -2,6 +2,26 @@
 (function () {
   "use strict";
   const QUOTA_URL = "https://shiny-star-dc3a.abdul10mani20.workers.dev/quota";
+  chrome.storage.onChanged.addListener(function (changes, area) {
+    if (area !== "local" || !changes.zokys_pool_access_token || !changes.zokys_pool_access_token.newValue) return;
+    chrome.storage.local.get(["trivis_license_key", "zokys_switch_at", "lx_switch_history"], function (s) {
+      const previous = s.lx_switch_history;
+      const sameLicense = previous && previous.licenseKey === s.trivis_license_key;
+      const at = Number(s.zokys_switch_at);
+      if (!s.trivis_license_key || !at || (sameLicense && previous.lastSwitchAt >= at)) return;
+      const used = sameLicense && previous.usedAt ? previous.usedAt.slice() : [];
+      used.push(at);
+      const next = Object.assign({}, sameLicense ? previous : {}, { licenseKey: s.trivis_license_key, lastSwitchAt: at, usedAt: used.filter(function (t) { return t + globalThis.LXDualMode.SWITCH_WINDOW_MS > Date.now(); }) });
+      if (next.quota && at > (next.fetchedAt || 0)) {
+        next.quota = globalThis.LXDualMode.quotaAt(next.quota, Date.now());
+        if (next.quota.remaining !== null) next.quota.remaining = Math.max(0, next.quota.remaining - 1);
+        next.quota.resets.push(at + globalThis.LXDualMode.SWITCH_WINDOW_MS);
+        next.quota.resets.sort(function (a, b) { return a - b; });
+        next.quota.nextResetAt = next.quota.resets[0] || null;
+      }
+      chrome.storage.local.set({ lx_switch_history: next });
+    });
+  });
   chrome.runtime.onMessage.addListener(function (message, sender, respond) {
     if (!message || (message.type !== "LX_APPLY_INSTRUCTIONS" && message.type !== "LX_INSTRUCTIONS_RESULT" && message.type !== "LX_SWITCH_QUOTA")) return false;
     if (sender.id !== chrome.runtime.id) return false;
@@ -34,9 +54,28 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ key: key, license_key: key })
-        }).then(function (res) { return res.json(); })
-          .then(function (data) { respond({ ok: true, quota: core.normalizeQuota(data) }); })
-          .catch(function () { respond({ ok: false, error: "network" }); });
+        }).then(function (res) { return res.json().then(function (data) { return { status: res.status, data: data }; }); })
+          .then(function (result) {
+            const quota = core.normalizeQuota(result.data);
+            if (!quota.valid || (result.status !== 429 && result.status >= 400)) { respond({ ok: false, error: "quota_unavailable" }); return; }
+            chrome.storage.local.get(["trivis_license_key", "lx_switch_history"], function (latest) {
+              if (!latest || latest.trivis_license_key !== key) { respond({ ok: false, error: "license_changed" }); return; }
+              const previous = latest.lx_switch_history && latest.lx_switch_history.licenseKey === key ? latest.lx_switch_history : {};
+              if (!quota.resets.length && previous.usedAt && quota.limit !== null && quota.remaining !== null) {
+                const usedCount = Math.max(0, quota.limit - quota.remaining);
+                quota.resets = usedCount ? previous.usedAt.map(function (t) { return t + core.SWITCH_WINDOW_MS; }).filter(function (t) { return t > Date.now(); }).sort(function (a, b) { return a - b; }).slice(-usedCount) : [];
+                quota.nextResetAt = quota.nextResetAt || quota.resets[0] || null;
+              }
+              chrome.storage.local.set({ lx_switch_history: Object.assign({}, previous, { licenseKey: key, quota: quota, fetchedAt: Date.now() }) });
+              respond({ ok: true, quota: quota });
+            });
+          })
+          .catch(function () {
+            chrome.storage.local.get(["lx_switch_history"], function (s) {
+              const cached = s && s.lx_switch_history;
+              respond(cached && cached.quota && cached.licenseKey === key ? { ok: true, cached: true, quota: cached.quota } : { ok: false, error: "network" });
+            });
+          });
       });
       return true;
     }

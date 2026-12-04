@@ -1,4 +1,16 @@
 # Extension merge
+## Restoration release
+- [x] Restore immediate fresh-install, expiry and revocation activation gate.
+- [x] Retain switched sessions across reloads and refresh aging tokens without consuming switches.
+- [x] Make two-way Chat/Build selection and buildit dispatch reliable.
+- [x] Persist quota reset times and show live per-slot countdowns.
+- [x] Refine protection for lightweight mobile UI; offer both updated packages (6.38.37).
+- [x] Run regression and browser suites; report live-account and Quetta verification limits.
+
+Verified: 43 automated tests, eight invitation layouts, and both final ZIPs installed in Chromium. Fresh activation, exact expiry, simulated Happy Little revocation, same-account 401 recovery, reload/tab persistence, delayed mode drawers, buildit, mobile pointer dragging, worker-confirmed countdown unlock, original-account restore/reload, prompt attachments and Stop all pass local fixtures. Both download buttons return 6.38.37 at desktop/mobile sizes; preview build is clean.
+
+Live-account and physical Quetta confirmation remains outside local verification: it requires the user's signed-in Lovable session and device. The deployed worker and original background service remain unchanged.
+
 - [x] Dual Mode & Master Spec, precision force-stop, single-dot attachments, verified ZIP.
 - [x] Return to the project tab and close the Instructions tab after the Master Prompt saves.
 - [x] Show live rolling switch quota and per-switch reset times in the Account Switch window.

@@ -39,19 +39,20 @@
         fresh: !!fresh
       };
       window.dispatchEvent(new CustomEvent("__foxgen_bridge__", { detail: payload }));
-      log("pushed token to window — fp: " + (token ? token.slice(0, 16) : "null") + " fresh: " + fresh);
+      log("pool session synchronized; fresh: " + !!fresh);
     } catch (e) {
       log("pushTokenToWindow error: " + e.message);
     }
   }
 
   /* Read token from storage and push to window */
-  function syncTokenFromStorage() {
+  function syncTokenFromStorage(done) {
     try {
       chrome.storage.local.get([STORAGE_KEY, STORAGE_AT_KEY, STORAGE_EMAIL], function (s) {
         var token = (s && s[STORAGE_KEY]) || null;
         var at    = (s && s[STORAGE_AT_KEY])  || 0;
         pushTokenToWindow(token, at);
+        if (done) done(!!token);
       });
     } catch (e) {
       log("syncTokenFromStorage error: " + e.message);
@@ -224,7 +225,7 @@
         var owner = s[OWNER_KEY];
         if (_currentUid === subOf(token)) return; /* signed in as the pool account itself */
         if (!owner) { chrome.storage.local.set({ zokys_pool_owner_uid: _currentUid }); return; }
-        if (owner !== _currentUid) clearPool("Lovable account changed");
+        if (owner !== _currentUid) log("identity changed; retaining explicitly selected pool session");
       });
     } catch (_) {}
   }
@@ -234,9 +235,8 @@
     _currentUid = uid;
     checkOwner();
   });
-  window.addEventListener("__foxgen_pool_clear__", function (evt) {
-    clearPool((evt && evt.detail && evt.detail.reason) || "requested");
-  });
+  // Restore/new switch owns clearing; transient project errors must retain the session.
+  window.addEventListener("__foxgen_pool_clear__", function () { syncTokenFromStorage(); });
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== "local" || !changes[STORAGE_KEY] || !changes[STORAGE_KEY].newValue) return;
@@ -247,6 +247,29 @@
 
   /* Initial sync on load */
   syncTokenFromStorage();
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== window || event.origin !== location.origin || !event.data || event.data.type !== "LX_POOL_REFRESH_REQUEST") return;
+    var id = event.data.id;
+    if (typeof id !== "string") return;
+    try {
+      chrome.runtime.sendMessage({ type: "LX_REFRESH_POOL", force: event.data.force === true }, function (result) {
+        var failed = chrome.runtime.lastError || !result;
+        syncTokenFromStorage(function (selected) {
+          window.postMessage({ type: "LX_POOL_REFRESH_RESULT", id: id, ok: !failed && result.ok === true, selected: selected }, location.origin);
+        });
+      });
+    } catch (_) {
+      window.postMessage({ type: "LX_POOL_REFRESH_RESULT", id: id, ok: false, selected: true }, location.origin);
+    }
+  });
+  function renewOnResume() {
+    if (document.hidden) return;
+    try { chrome.runtime.sendMessage({ type: "LX_REFRESH_POOL" }, function () { void chrome.runtime.lastError; syncTokenFromStorage(); }); } catch (_) {}
+  }
+  renewOnResume();
+  setInterval(renewOnResume, 60000);
+  document.addEventListener("visibilitychange", renewOnResume);
 
   log("pool bridge v1 armed — will push tokens to MAIN world via CustomEvent + invite relay");
 })();

@@ -17,6 +17,7 @@ window.calls=[];window.sends=[];window.storageListeners=[];window.runtimeListene
 window.chrome={runtime:{id:'fixture-extension',getURL(){return ''},getManifest(){return {version:'6.38.36'}},onMessage:{addListener(fn){runtimeListeners.push(fn)}},sendMessage(message,callback){
  let responded=false;const done=value=>{responded=true;if(callback)callback(value)};
  for(const fn of runtimeListeners){if(fn(message,{id:'fixture-extension',url:location.href,tab:{id:7,url:location.href}},done)===true || responded)return;}
+ if(message.type==='LX_REFRESH_POOL'){done({ok:true,selected:false});return;}
  if(message.type==='LX_SWITCH_QUOTA'){done({ok:true,quota:{remaining:0,limit:2,resets:[],nextResetAt:null}});return;}
  done({ok:true,key:'fixture-license',name:'Fixture User',expires_at:'2099-01-01T00:00:00Z'});
 }},storage:{local:{
@@ -45,6 +46,7 @@ async def fixture(browser):
     await page.goto(URL)
     await page.add_script_tag(content=MOCK)
     await script(page, "scripts/shared/license-policy.js")
+    await script(page, "scripts/content/zokys-pool-bridge.js")
     await script(page, "scripts/shared/dual-mode-core.js")
     await page.evaluate("writeMain('main-fixture')")
     return page, errors

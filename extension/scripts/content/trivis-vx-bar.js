@@ -2160,30 +2160,56 @@
       var core = window.LXDualMode;
       if (!pill || !core) return;
       var b = pill.querySelector("b");
-      try {
-        chrome.runtime.sendMessage({ type: "LX_SWITCH_QUOTA" }, function (res) {
-          if (chrome.runtime.lastError || !res || !res.ok || !res.quota) { b.textContent = "—"; return; }
-          var q = res.quota;
-          if (q.unlimited || q.remaining === null) { b.textContent = "∞"; return; }
-          b.textContent = q.remaining + (q.limit !== null ? " / " + q.limit : "");
-          if (q.remaining > 0) return;
-          go.disabled = true;
-          go.style.cursor = "not-allowed";
-          var lines = ["No switches available."];
-          var ords = ["First", "Second", "Third", "Fourth", "Fifth"];
-          var list = q.resets && q.resets.length ? q.resets : (q.nextResetAt ? [q.nextResetAt] : []);
-          list.slice(0, 5).forEach(function (t, i) {
-            lines.push((ords[i] || "Next") + " switch resets at " + core.formatResetTime(t) + ".");
-          });
-          st.style.color = "var(--lxp-highlight)";
-          st.innerHTML = "";
-          lines.forEach(function (l) { var d = document.createElement("div"); d.textContent = l; st.appendChild(d); });
-          if (q.nextResetAt) {
-            var wait = q.nextResetAt - Date.now();
-            if (wait > 0 && wait < 2147483647) setTimeout(function () { if (document.contains(ov)) { go.disabled = false; go.style.cursor = ""; st.textContent = "A switch is available again."; } }, wait + 1000);
-          }
+      var detail = document.createElement("div");
+      detail.id = "lx-switch-countdowns";
+      detail.style.cssText = "position:relative;font-size:12px;line-height:1.6;color:var(--lxp-muted);white-space:normal;margin-bottom:12px";
+      var stats = pill.parentNode;
+      stats.parentNode.insertBefore(detail, stats.nextSibling);
+      var quota = null, loading = false, blocked = false, nextCheck = 0;
+      function render() {
+        if (!quota) return;
+        var q = core.quotaAt(quota, Date.now());
+        b.textContent = q.unlimited ? "∞" : quota.remaining === null ? "—" : quota.remaining + (q.limit !== null ? " / " + q.limit : "");
+        // A timer never grants a switch: recheck the worker at each reset.
+        if (quota.remaining === 0 || !quota.valid) { blocked = true; go.disabled = true; }
+        else if (blocked) { blocked = false; go.disabled = false; }
+        detail.textContent = "";
+        var times = quota.resets && quota.resets.length ? quota.resets : (quota.nextResetAt ? [quota.nextResetAt] : []);
+        var ready = quota.unlimited ? 0 : Math.max(0, quota.remaining || 0);
+        for (var slot = 0; slot < ready; slot += 1) {
+          var available = document.createElement("div");
+          available.textContent = "Switch " + (slot + 1) + ": Ready now";
+          available.style.color = "var(--lxp-success)";
+          detail.appendChild(available);
+        }
+        times.forEach(function (at, i) {
+          var line = document.createElement("div");
+          line.textContent = "Switch " + (ready + i + 1) + ": " + (at <= Date.now() ? "Confirming availability…" : core.formatCountdown(at, Date.now()));
+          detail.appendChild(line);
         });
-      } catch (_) { b.textContent = "—"; }
+        if (times.some(function (at) { return at <= Date.now(); }) && Date.now() >= nextCheck) refresh();
+      }
+      function refresh() {
+        if (loading || !document.contains(ov)) return;
+        loading = true; nextCheck = Date.now() + 60000;
+        try {
+          chrome.runtime.sendMessage({ type: "LX_SWITCH_QUOTA" }, function (res) {
+            loading = false;
+            if (chrome.runtime.lastError || !res || !res.ok || !res.quota) { if (!quota) b.textContent = "—"; return; }
+            // Offline cache is display-only when a previously exhausted slot matures.
+            if (res.cached && blocked && res.quota.remaining > 0) { detail.textContent = "Reconnect to confirm your available switches."; return; }
+            quota = res.quota;
+            if (quota.nextResetAt > Date.now()) nextCheck = Math.min(nextCheck, quota.nextResetAt);
+            render();
+          });
+        } catch (_) { loading = false; b.textContent = "—"; }
+      }
+      refresh();
+      var tick = setInterval(function () {
+        if (!document.contains(ov)) { clearInterval(tick); return; }
+        render();
+        if (Date.now() >= nextCheck) refresh();
+      }, 1000);
     })();
     ov.querySelector("#zokys-switch-cancel").onclick = function () {
       ov.remove();
@@ -3373,8 +3399,8 @@
     };
     const onMove = (clientX, clientY) => {
       if (!dragState) return;
-      const nx = Math.min(window.innerWidth - 48, Math.max(4, clientX - dragState.dx));
-      const ny = Math.min(window.innerHeight - 48, Math.max(4, clientY - dragState.dy));
+      const nx = Math.max(4, Math.min(window.innerWidth - panel.offsetWidth - 4, clientX - dragState.dx));
+      const ny = Math.max(4, Math.min(window.innerHeight - Math.min(panel.offsetHeight, window.innerHeight - 8) - 4, clientY - dragState.dy));
       panel.style.left = nx + "px";
       panel.style.top = ny + "px";
       pos = { left: nx, top: ny };
@@ -3394,6 +3420,7 @@
     handle.addEventListener("pointermove", (e) => onMove(e.clientX, e.clientY));
     handle.addEventListener("pointerup", onUp);
     handle.addEventListener("pointercancel", onUp);
+    handle.addEventListener("lostpointercapture", onUp);
   }
 
   function killLegacy() {
@@ -3445,6 +3472,18 @@
     }
 
     enableDrag(panel.querySelector("#zokys-vx-header"));
+    function keepPanelOnScreen() {
+      if (!panel || dragState) return;
+      const rect = panel.getBoundingClientRect();
+      const left = Math.max(4, Math.min(window.innerWidth - panel.offsetWidth - 4, rect.left));
+      const top = Math.max(4, Math.min(window.innerHeight - Math.min(panel.offsetHeight, window.innerHeight - 8) - 4, rect.top));
+      if (Math.abs(rect.left - left) < 1 && Math.abs(rect.top - top) < 1) return;
+      panel.style.left = left + "px"; panel.style.top = top + "px";
+      panel.style.right = "auto"; panel.style.bottom = "auto";
+    }
+    window.addEventListener("resize", keepPanelOnScreen);
+    if (typeof ResizeObserver === "function") new ResizeObserver(keepPanelOnScreen).observe(panel);
+    keepPanelOnScreen();
 
     function applyTheme(next) {
       light = !!next;

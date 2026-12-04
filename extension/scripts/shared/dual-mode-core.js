@@ -179,13 +179,29 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
     let resets = pick(src, ["active_switches", "switch_resets", "resets", "used_switches"]);
     resets = Array.isArray(resets) ? resets.map(function (r) {
       const v = r && typeof r === "object" ? pick(r, ["resets_at", "available_at", "expires_at", "reset_at"]) || (r.used_at || r.created_at ? new Date(r.used_at || r.created_at).getTime() + SWITCH_WINDOW_MS : undefined) : r;
-      const t = typeof v === "number" ? v : Date.parse(v);
+      const t = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v);
       return Number.isFinite(t) ? t : null;
     }).filter(Boolean).sort(function (a, b) { return a - b; }) : [];
-    const nextRaw = pick(src, ["next_switch_available_at", "next_reset_at", "next_available_at"]);
+    const nextRaw = pick(src, ["next_switch_available_at", "next_reset_at", "next_available_at", "nextResetAt"]);
     let next = typeof nextRaw === "number" ? nextRaw : Date.parse(nextRaw);
     if (!Number.isFinite(next)) next = resets.length ? resets[0] : null;
     return { valid: src.valid !== false && src.ok !== false, unlimited: unlimited, limit: limit, remaining: remaining, nextResetAt: next, resets: resets };
+  }
+
+  function quotaAt(quota, now) {
+    const q = Object.assign({}, quota);
+    const times = q.resets && q.resets.length ? q.resets : (q.nextResetAt ? [q.nextResetAt] : []);
+    const released = times.filter(function (t) { return t <= now; }).length;
+    q.resets = times.filter(function (t) { return t > now; });
+    q.nextResetAt = q.resets[0] || null;
+    if (q.remaining !== null && q.limit !== null) q.remaining = Math.min(q.limit, q.remaining + released);
+    return q;
+  }
+
+  function formatCountdown(at, now) {
+    const seconds = Math.max(0, Math.ceil((at - now) / 1000));
+    if (!seconds) return "Ready now";
+    return Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m " + seconds % 60 + "s";
   }
 
   function formatResetTime(ms, now) {
@@ -202,6 +218,8 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
   return Object.freeze({
     SWITCH_WINDOW_MS,
     normalizeQuota,
+    quotaAt,
+    formatCountdown,
     formatResetTime,
     DEFAULT_MODE: "chat",
     BUILD_COMMAND: "buildit",

@@ -104,6 +104,19 @@
     return Promise.resolve(_poolToken);
   }
 
+  function refreshPoolSession(force) {
+    return new Promise(function (resolve) {
+      var id = crypto.randomUUID();
+      var timer = setTimeout(function () { finish({ ok: false, selected: true }); }, 12000);
+      function finish(result) { clearTimeout(timer); window.removeEventListener("message", receive); resolve(result); }
+      function receive(event) {
+        if (event.source === window && event.origin === location.origin && event.data && event.data.type === "LX_POOL_REFRESH_RESULT" && event.data.id === id) finish(event.data);
+      }
+      window.addEventListener("message", receive);
+      window.postMessage({ type: "LX_POOL_REFRESH_REQUEST", id: id, force: force === true }, location.origin);
+    });
+  }
+
   /* Listen for pool token updates pushed by the isolated-world bridge */
   window.addEventListener("__foxgen_bridge__", function (evt) {
     var detail = evt && evt.detail;
@@ -810,23 +823,40 @@
   function dispatchViaEklas(message, projectId, extraFields) {
     return requireLicense().then(function (ok) {
     if (!ok) return syntheticError("Active license required");
+    return refreshPoolSession(false).then(function (state) {
+    if (!state.ok && state.selected) return syntheticError("Switched session needs renewal; your account has been kept.");
     var userToken  = getUserToken();
     var eklasToken = getEklasToken(userToken);
+    var retried = false;
 
     if (projectId !== _sessionSyncedProject || tokenFp(eklasToken) !== _sessionSyncedTokenHash) {
       _sessionSyncedProject   = null;
       _sessionSyncedTokenHash = null;
     }
 
-    return ensureSession(projectId, eklasToken)
-      .then(function () { return eklasChat(message, projectId, extraFields || {}); })
+    function send() { return ensureSession(projectId, eklasToken).then(function () { return eklasChat(message, projectId, extraFields || {}); }); }
+    function renewAndSend() {
+      retried = true;
+      return refreshPoolSession(true).then(function (result) {
+        if (!result.ok || !_poolToken) throw new Error("Session renewal failed; selected account retained.");
+        eklasToken = _poolToken;
+        _sessionSyncedProject = null;
+        _sessionSyncedTokenHash = null;
+        return send();
+      });
+    }
+    return send()
+      .then(function (resp) { return resp.status === 401 && _poolToken ? renewAndSend() : resp; })
       .then(function (resp) {
         log("eklas dispatch status: " + resp.status);
         return resp;
       })
       .catch(function (e) {
+        if (!retried && _poolToken && /\(401\)/.test(String(e && e.message))) return renewAndSend();
         log("eklas dispatch error: " + e.message);
+        return syntheticError("Session could not be renewed; your selected account has been kept.");
       });
+    });
     });
   }
 
@@ -924,7 +954,10 @@
        * with the pool token. Chat calls never reach Lovable's native endpoint:
        * wait briefly for a token, otherwise block the send. */
       reportUserUid();
-      return waitForEklasToken(input, init, TOKEN_WAIT_MS).then(function (eklasToken) {
+      return refreshPoolSession(false).then(function (state) {
+        if (!state.ok && state.selected) throw new Error("Switched session needs renewal. Please retry; your selected account has been kept.");
+        return waitForEklasToken(input, init, TOKEN_WAIT_MS);
+      }).then(function (eklasToken) {
       var switched = !!_poolToken;
       if (!eklasToken) {
         log("no pool or user token after " + TOKEN_WAIT_MS + "ms — blocking native send");
@@ -952,29 +985,31 @@
         log("eklas transient error, retrying once: " + (e && e.message));
         _sessionSyncedProject = null;
         _sessionSyncedTokenHash = null;
+        if (switched && /\(401\)/.test(String(e && e.message))) {
+          return refreshPoolSession(true).then(function (state) {
+            if (!state.ok || !_poolToken) throw new Error("Session renewal failed; your selected account has been kept.");
+            eklasToken = _poolToken;
+            return relay();
+          });
+        }
         return new Promise(function (r) { setTimeout(r, 500); }).then(relay);
+      }).then(function (eklasResp) {
+        if (eklasResp.status === 401 && switched) {
+          return refreshPoolSession(true).then(function (state) {
+            if (!state.ok || !_poolToken) throw new Error("Session renewal failed; your selected account has been kept.");
+            eklasToken = _poolToken;
+            _sessionSyncedProject = null;
+            _sessionSyncedTokenHash = null;
+            return relay();
+          });
+        }
+        return eklasResp;
       }).then(function (eklasResp) {
         log("eklas /chat status: " + eklasResp.status);
         if (eklasResp.ok || eklasResp.status === 200 || eklasResp.status === 202) {
           return syntheticAccepted();
         }
-        /* 403 after a switch: the pool account has no access to this project
-         * (e.g. a leftover switch from another Lovable account). Drop it and
-         * resend once with the signed-in user's own token. */
-        if (eklasResp.status === 403 && switched) {
-          var userTok = extractAuthBearer(input, init) || getUserToken() || _userBearer;
-          dropPoolToken("403 on project " + projectId);
-          if (userTok && userTok !== eklasToken) {
-            eklasToken = userTok;
-            switched = false;
-            log("403 self-heal — resending with signed-in user's token");
-            return relay().then(function (r2) {
-              log("eklas /chat status (self-heal): " + r2.status);
-              if (r2.ok || r2.status === 202) return syntheticAccepted();
-              return r2.text().then(function (t) { return syntheticError("LovableXPro " + r2.status + ": " + t.slice(0, 120)); });
-            });
-          }
-        }
+        // A project-access failure must not silently return to the main account.
         return eklasResp.text().then(function (errBody) {
           log("eklas error " + eklasResp.status + ": " + errBody.slice(0, 300));
           /* Check for "Please invite <email>" in error body — means pool account

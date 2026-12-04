@@ -39,3 +39,8 @@ use the editor.
 - Keep separate MAIN requester and ISOLATED license-policy entry paths; Chrome can skip a duplicate document-start script across worlds. Read extension storage for each protected action and expose status only, never license keys.
 - Capture full Firebase auth records, legacy auth storage, and Lovable auth cookies before publishing pool tokens; check restore writes before clearing pool state and retain backups on failures rather than inventing a missing main session.
 - Generate both release ZIPs from one source revision; preserve serialized Chrome scripting functions outside obfuscator closures so protected builds remain executable under MV3.
+
+- Keep pool renewal in an additive helper with single-flight requests and session-identity checks before writes; restoration or a newer switch must win over late refreshes.
+- Scope cached quota to the active license and confirm matured slots with the worker; local clocks are display state, never switch authorization.
+- Compact UI/vendor scripts without runtime string decoding; reserve heavier protection for background/license logic to avoid taxing mobile interaction paths.
+- Schedule shared mode core at MAIN document-start and ISOLATED idle, not twice at document-start; Chrome can skip the second cross-world injection and remove quota or mode helpers.

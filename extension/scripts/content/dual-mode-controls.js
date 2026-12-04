@@ -657,7 +657,7 @@
       const item = findModeItem(desired, watcher.roots());
       if (!item) { log.push("pick:no-row"); return false; }
       if (tries === 0) item.click(); else activate(item);
-      if (await waitUntil(function () { return readNativeMode() === desired; }, 900)) {
+      if (await waitUntil(function () { return readNativeMode() === desired; }, 1800)) {
         log.push("pick:ok");
         return true;
       }
@@ -827,7 +827,14 @@
     const desired = normalizeMode(mode);
     if (aligning) return aligning.then(function () { return alignNativeMode(desired); });
     lastAlignAt = Date.now();
-    aligning = switchNativeMode(desired).catch(function () { return "failed"; }).then(function (result) {
+    aligning = (async function () {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const result = await switchNativeMode(desired).catch(function () { return "failed"; });
+        if (result === "ok" && await waitUntil(function () { return readNativeMode() === desired; }, 1800)) return "ok";
+        await sleep(250);
+      }
+      return "failed";
+    })().then(function (result) {
       aligning = null;
       lastNativeMode = readNativeMode();
       alignFailures = result === "failed" ? alignFailures + 1 : 0;
@@ -940,7 +947,7 @@
     if (native !== lastNativeMode) {
       const previous = lastNativeMode;
       lastNativeMode = native;
-      const userChanged = previous && Date.now() - lastUserModeTouch < 5000;
+      const userChanged = !!previous;
       if (userChanged && (native === "chat" || native === "build") && native !== activeMode) {
         adoptNativeMode(native);
         return;
@@ -971,7 +978,7 @@
     observedTrigger = trigger;
     if (!trigger || typeof MutationObserver !== "function") return;
     nativeObserver = new MutationObserver(scheduleWatch);
-    nativeObserver.observe(trigger, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "data-state", "aria-expanded", "title"] });
+    nativeObserver.observe(trigger, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "data-state", "aria-expanded", "aria-checked", "data-mode", "title"] });
     scheduleWatch();
   }
 
@@ -1187,10 +1194,10 @@
     setActiveMode(mode);
     setStatus(activeMode === "chat" ? "Sending full prompt in Chat Mode…" : "Sending buildit in Build Mode…");
     try {
-      await alignNativeMode(activeMode);
+      const aligned = await alignNativeMode(activeMode);
       const native = readNativeMode();
-      if (core && core.needsNativeSwitch(activeMode, native)) {
-        const message = "Lovable's chat box is still on " + (native.charAt(0).toUpperCase() + native.slice(1)) +
+      if (aligned !== "ok" || native !== activeMode) {
+        const message = "Lovable's chat box is still on " + (native ? native.charAt(0).toUpperCase() + native.slice(1) : "an unconfirmed mode") +
           ". Switch it to " + modeName(activeMode) + ", then try again.";
         setStatus(message, true);
         modeToast(message, "error", true);

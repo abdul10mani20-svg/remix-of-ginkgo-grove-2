@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LovableXPro",
-  "version": "6.38.36",
+  "version": "6.38.37",
   "description": "LovableXPro \u2014 premium Lovable assistant.",
   "author": "LovableXPro",
   "permissions": [
@@ -80,7 +80,7 @@
       ],
       "js": [
         "scripts/shared/license-policy.js",
-        "scripts/shared/dual-mode-core.js",
+        "scripts/content/trivis-gate.js",
         "scripts/content/zokys-pool-bridge.js",
         "scripts/content/dual-mode-bridge.js",
         "scripts/content/license-bridge.js"
@@ -95,13 +95,10 @@
         "https://lovable.dev/*"
       ],
       "js": [
-        "scripts/shared/license-policy.js",
-        "scripts/content/license-bridge.js",
         "scripts/shared/dual-mode-core.js",
         "scripts/content/zokys-features-real.js",
         "scripts/content/zokys-ui-polish.js",
         "scripts/content/zokys-lic-unlock.js",
-        "scripts/content/trivis-gate.js",
         "scripts/content/trivis-vx-bar.js",
         "scripts/content/zokys-switch-login.js",
         "scripts/content/zokys-global-lock.js",

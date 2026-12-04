@@ -30,13 +30,16 @@ export function protect(source, filename = 'extension.js') {
     const code = item.declaration ? 'const browserAuth = ' + item.marker + ';' : item.marker;
     input = input.slice(0, item.start) + code + input.slice(item.end);
   });
+  // UI/vendor hot paths stay compact without runtime string decryption.
+  const sensitive = /(?:k9m2vx|license-policy|session-refresh-background)\.js$/.test(filename);
+  const apiStrings = sensitive || /zokys-pool-fetch-patch\.js$/.test(filename);
   let result = JavaScriptObfuscator.obfuscate(input, {
     compact: true, target: 'browser-no-eval', seed: 63836,
     identifierNamesGenerator: 'hexadecimal', identifiersPrefix: 'lx' + Buffer.from(filename).toString('hex').slice(-14),
     renameGlobals: false, renameProperties: false, reservedNames: ['^__LX_SERIALIZED_'],
-    stringArray: true, stringArrayThreshold: 1, stringArrayEncoding: ['rc4'],
+    stringArray: apiStrings, stringArrayThreshold: 1, stringArrayEncoding: sensitive ? ['rc4'] : apiStrings ? ['base64'] : [],
     rotateStringArray: true, shuffleStringArray: true, splitStrings: false,
-    controlFlowFlattening: true, controlFlowFlatteningThreshold: 0.1,
+    controlFlowFlattening: sensitive, controlFlowFlatteningThreshold: 0.15,
     deadCodeInjection: false, selfDefending: false, debugProtection: false,
     disableConsoleOutput: false, transformObjectKeys: false, unicodeEscapeSequence: false,
   }).getObfuscatedCode();

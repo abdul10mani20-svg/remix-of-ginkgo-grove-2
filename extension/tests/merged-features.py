@@ -18,7 +18,7 @@ window.chrome = {
   set(data, callback) {const changes={}; for(const key in data){changes[key]={oldValue:saved[key],newValue:data[key]};saved[key]=data[key];} for(const fn of listeners)fn(changes,'local'); if(callback)callback(); return Promise.resolve();},
   remove(key){delete saved[key];}
  },onChanged:{addListener(fn){listeners.push(fn);}}},
- runtime:{onMessage:{addListener(fn){runtimeListeners.push(fn);}},getManifest(){return {version:'6.38.32'};},sendMessage(msg,cb){if(cb)cb({ok:true});}}
+ runtime:{onMessage:{addListener(fn){runtimeListeners.push(fn);}},getManifest(){return {version:'6.38.32'};},sendMessage(msg,cb){if(cb)cb(msg.type === "LX_REFRESH_POOL" ? {ok:true,selected:false} : {ok:true});}}
 };
 window.calls=[]; window.sends=[]; window.micClicks=0; window.stopClicks=0;
 window.fetch=async function(url,init){calls.push({url:String(url),method:init?.method,body:init?.body});return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}});};
@@ -52,6 +52,7 @@ async def fixture(browser, width=1280):
     await page.goto(URL)
     await page.add_script_tag(content=MOCK)
     await script(page, "scripts/shared/license-policy.js")
+    await script(page, "scripts/content/zokys-pool-bridge.js")
     return page
 
 async def main():
@@ -105,6 +106,7 @@ async def main():
         await page.goto("https://lovable.dev/settings/personal-instructions")
         await page.add_script_tag(content=MOCK)
         await script(page, "scripts/shared/license-policy.js")
+        await script(page, "scripts/content/zokys-pool-bridge.js")
         await script(page, "scripts/shared/dual-mode-core.js")
         await page.evaluate("saved.lx_pending_instructions=LXDualMode.createInstructionsRequest('Wait for buildit before implementing.',true)")
         await script(page, "scripts/content/dual-mode-instructions.js")

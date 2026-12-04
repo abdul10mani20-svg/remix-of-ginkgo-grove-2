@@ -5,7 +5,22 @@
   if (window.__TRIVIS_V8_GATE__) return;
   window.__TRIVIS_V8_GATE__ = true;
 
+  var expiryTimer = 0;
+  var statusGeneration = 0;
   function status(cb) {
+    var generation = ++statusGeneration;
+    chrome.storage.local.get(["trivis_lic_ok", "trivis_license_key", "trivis_lic_expires", "zokys_extension_locked"], function (s) {
+      if (generation !== statusGeneration) return;
+      clearTimeout(expiryTimer);
+      var active = globalThis.LXLicensePolicy && globalThis.LXLicensePolicy.active(s);
+      var expires = Date.parse(s && s.trivis_lic_expires);
+      if (active && Number.isFinite(expires)) expiryTimer = setTimeout(boot, Math.min(2147483647, Math.max(1, expires - Date.now())));
+      if (!active) { cb(false); return; }
+      checkBackground(function (ok) { if (generation === statusGeneration) cb(ok); });
+    });
+  }
+
+  function checkBackground(cb) {
     try {
       chrome.runtime.sendMessage({ type: "TRIVIS_STATUS" }, function (r) {
         if (chrome.runtime.lastError) {
@@ -29,14 +44,17 @@
   function removeGate() {
     var g = document.getElementById("zokys-pro-gate");
     if (!g) return;
-    g.classList.add("vx-gate-out");
-    setTimeout(function () {
-      if (g && g.parentNode) g.remove();
-    }, 420);
+    g.remove();
+    document.documentElement.style.overflow = previousOverflow;
+    document.documentElement.removeAttribute("data-lx-license-locked");
   }
 
+  var previousOverflow = "";
   function showGate() {
     if (document.getElementById("zokys-pro-gate")) return;
+    previousOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.documentElement.setAttribute("data-lx-license-locked", "true");
     var root = document.createElement("div");
     root.id = "zokys-pro-gate";
 
@@ -185,7 +203,7 @@
           if (r && r.ok) {
             msg.className = "msg ok";
             msg.textContent = "ACTIVATED";
-            setTimeout(removeGate, 420);
+            boot();
           } else {
             msg.className = "msg err";
             msg.textContent = (r && (r.error || r.message)) || "INVALID KEY";
@@ -214,31 +232,27 @@
   });
 
   function boot() {
-    try {
-      chrome.storage.local.get(["trivis_lic_ok", "trivis_license_key"], function (s) {
-        if (s && (s.trivis_lic_ok === true || s.trivis_lic_ok === "1") && s.trivis_license_key) {
-          removeGate();
-          return;
-        }
-        status(function (ok) {
-          if (ok) removeGate();
-          else setTimeout(function () {
-            status(function (ok2) { if (ok2) removeGate(); else showGate(); });
-          }, 600);
-        });
-      });
-    } catch (_) {
-      status(function (ok) { if (ok) removeGate(); else showGate(); });
-    }
+    try { status(function (ok) { if (ok) removeGate(); else showGate(); }); }
+    catch (_) { showGate(); }
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-  else boot();
+  // Block underlying page input, but leave the activation form usable.
+  ["click", "keydown", "pointerdown", "touchstart", "wheel"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var gate = document.getElementById("zokys-pro-gate");
+      if (!gate || gate.contains(event.target)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true, passive: false });
+  });
+  boot();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) boot(); });
+  setInterval(boot, 60000);
 
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== "local") return;
-      if (changes.trivis_lic_ok || changes.trivis_license_key || changes.trivis_lic_expires) {
+      if (changes.trivis_lic_ok || changes.trivis_license_key || changes.trivis_lic_expires || changes.zokys_extension_locked) {
         status(function (ok) {
           if (ok) removeGate();
           else showGate();
