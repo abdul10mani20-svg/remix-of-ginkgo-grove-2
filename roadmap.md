@@ -1,12 +1,12 @@
 # Extension merge
 ## Worker and extension repair verification
 - [x] Inspect uploaded original Worker: three fallback accounts, original Firebase exchange and exact PUT acceptance; no quota enforcement. Upload is reference text, not deployable JavaScript as supplied.
-- [ ] Compare deployed Worker code and preserve verified 41-account inventory — blocked on deployed source and the actual account backup; uploaded reference contains only three accounts. Cloudflare currently reports no bindings or schedules.
-- [ ] Prepare and test a standalone Happy Little quota client without modifying original switch/relay code or deploying it.
+- [ ] Compare deployed Worker code before replacement — blocked on deployed source; the new upload verifies 41 unique account records, while the original reference contains only three fallback accounts. Cloudflare previously reported no bindings or schedules.
+- [x] Prepare and test the complete staged Worker with Happy Little quota, serialized allocation, durable 24h 5m cooldowns, original Firebase exchange and exact PUT invitation flow; no live changes.
 - [x] Verify the license authority's quota read and atomic consumption contract from the uploaded Happy Little source; consume exists and requires machine authorization plus device identity. Live deployment remains unverified.
 - [x] Adapt both 6.38.39 editions to device-bound quota reads, explicit unlimited limits and rolling log timestamps; 65 tests and both installed synthetic switch/restore flows pass, both website downloads verified.
 - [x] Repair demonstrated extension regressions and preserve existing features in both 6.38.38 editions.
-- [ ] Integrate/deploy confirmed Worker repairs — blocked on verified account inventory, existing deployed source, persistent pool/cooldown configuration and exact mutation confirmation; no deployment or settings change made.
+- [ ] Deploy and live-verify the staged Worker — awaiting exact Cloudflare mutation approval, secret configuration and Durable Object creation; 94 tests and Wrangler dry-run pass, but live Firebase/Happy Little/Lovable exchanges remain unverified.
 - [x] Run 61 regression tests, both installed-extension suites, complete manual/automatic switch fixtures and eight invite layouts; report live-session/Quetta limitations.
 
 ## Restoration release

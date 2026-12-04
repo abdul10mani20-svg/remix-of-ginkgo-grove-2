@@ -1,0 +1,26 @@
+name = "shiny-star-dc3a"
+main = "index.js"
+compatibility_date = "2026-12-04"
+
+[triggers]
+crons = ["0 0 1 * *"]
+
+[durable_objects]
+bindings = [
+  { name = "POOL_COORDINATOR", class_name = "PoolCoordinator" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PoolCoordinator"]
+
+# Optional compatibility mirror for an existing FoxGEN KV namespace.
+# Add the real namespace ID only when intentionally enabling FOXGEN_KV.
+# [[kv_namespaces]]
+# binding = "FOXGEN_KV"
+# id = "replace-with-the-existing-namespace-id"
+
+# Required secrets, set through Cloudflare's secret flow (never in this file):
+#   ACCOUNT_POOL_JSON  - the complete verified 41-account JSON array
+#   LICENSE_ADMIN_KEY  - matches Happy Little's ADMIN_API_KEY
+#   MAINTENANCE_KEY    - separate random key for debug/setup/add-account/tokenless refresh
