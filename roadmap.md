@@ -1,10 +1,12 @@
 # Extension merge
 ## Worker and extension repair verification
-- [ ] Compare deployed Worker code with the original baseline — blocked on credential-free Worker source. Cloudflare inventory/settings checked; no bindings configured; public probes returned 403.
+- [x] Inspect uploaded original Worker: three fallback accounts, original Firebase exchange and exact PUT acceptance; no quota enforcement. Upload is reference text, not deployable JavaScript as supplied.
+- [ ] Compare deployed Worker code and preserve verified 41-account inventory — blocked on deployed source and the actual account backup; uploaded reference contains only three accounts. Cloudflare currently reports no bindings or schedules.
+- [ ] Prepare and test a standalone Happy Little quota client without modifying original switch/relay code or deploying it.
 - [x] Verify the license authority's quota read and atomic consumption contract from the uploaded Happy Little source; consume exists and requires machine authorization plus device identity. Live deployment remains unverified.
 - [x] Adapt both 6.38.39 editions to device-bound quota reads, explicit unlimited limits and rolling log timestamps; 65 tests and both installed synthetic switch/restore flows pass, both website downloads verified.
 - [x] Repair demonstrated extension regressions and preserve existing features in both 6.38.38 editions.
-- [ ] Deploy confirmed Worker repairs — blocked on source/API verification and confirmation of exact mutations; no deployment or settings change made.
+- [ ] Integrate/deploy confirmed Worker repairs — blocked on verified account inventory, existing deployed source, persistent pool/cooldown configuration and exact mutation confirmation; no deployment or settings change made.
 - [x] Run 61 regression tests, both installed-extension suites, complete manual/automatic switch fixtures and eight invite layouts; report live-session/Quetta limitations.
 
 ## Restoration release

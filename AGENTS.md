@@ -49,3 +49,4 @@ use the editor.
 - Compare complete session-token identities only inside the private session cache, never prefixes; shared JWT headers must not merge different accounts or be logged.
 - Route automatic switches through the existing manual switch routine; one pipeline preserves invitation dispatch, exclusion, backup, renewal data and quota history.
 - Keep quota reads device-bound and normalize explicit null limits separately from absent data; the verified licensing contract uses null for unlimited and `switched_at` for rolling logs.
+- Stage Worker-only quota adapters under `worker/`, outside the app and extension bundles; never deploy them standalone or retry uncertain consumption because the authority has no consume idempotency key.
