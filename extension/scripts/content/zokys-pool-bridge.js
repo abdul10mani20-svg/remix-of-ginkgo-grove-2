@@ -66,7 +66,7 @@
       if (changes[STORAGE_KEY]) {
         var newToken = changes[STORAGE_KEY].newValue || null;
         var newAt    = (changes[STORAGE_AT_KEY] && changes[STORAGE_AT_KEY].newValue) || Date.now();
-        log("storage changed — new pool token fp: " + (newToken ? newToken.slice(0, 16) : "null"));
+        log("selected pool session changed");
         pushTokenToWindow(newToken, newAt);
       }
       /* When SW marks session dirty (after invite accepted), signal MAIN world
@@ -97,18 +97,11 @@
         { type: "FOXGEN_AUTO_SWITCH", source: "eklas_401" },
         function (resp) {
           var result = resp || {};
-          log("SW auto-switch response: ok=" + result.ok + " token fp: " + ((result.id_token || "").slice(0, 16)));
+          log("SW auto-switch response: ok=" + !!result.ok);
 
           if (result.ok && result.id_token) {
-            /* Store fresh token in chrome.storage (SW should have already done this,
-             * but ensure it's there for future page loads) */
-            try {
-              chrome.storage.local.set({
-                zokys_pool_access_token: result.id_token,
-                zokys_pool_token_at:     Date.now(),
-                zokys_pool_token_email:  result.email || ""
-              });
-            } catch (_) {}
+            /* The service worker owns session writes, including refresh metadata.
+             * Rewriting here could resurrect a session after returning to main. */
             /* Push token to MAIN world immediately */
             pushTokenToWindow(result.id_token, Date.now());
           }

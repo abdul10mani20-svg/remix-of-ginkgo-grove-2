@@ -185,7 +185,8 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
     const nextRaw = pick(src, ["next_switch_available_at", "next_reset_at", "next_available_at", "nextResetAt"]);
     let next = typeof nextRaw === "number" ? nextRaw : Date.parse(nextRaw);
     if (!Number.isFinite(next)) next = resets.length ? resets[0] : null;
-    return { valid: src.valid !== false && src.ok !== false, unlimited: unlimited, limit: limit, remaining: remaining, nextResetAt: next, resets: resets };
+    const hasQuota = unlimited || (Number.isInteger(limit) && limit >= 0 && Number.isInteger(remaining) && remaining >= 0 && remaining <= limit);
+    return { valid: hasQuota && src.valid !== false && src.ok !== false, unlimited: unlimited, limit: limit, remaining: remaining, nextResetAt: next, resets: resets };
   }
 
   function quotaAt(quota, now) {

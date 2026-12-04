@@ -1,4 +1,4 @@
-# LovableXPro — merged edition 6.38.36
+# LovableXPro — merged edition 6.38.38
 
 Foundation: lovablexpro_fixed 6.38.31. Selected feature source: 6.43.1.
 
@@ -34,8 +34,7 @@ This is obfuscation, not secret storage, encryption at rest, or unbreakable lice
 
 ## Preservation
 The stable worker retains its original services with targeted license-key and
-invite-completion fixes. Deployed worker endpoints, authentication, flow.js
-and zokys-pool-bridge.js are unchanged. An additive entry loads the original
+invite-completion fixes. Deployed Worker endpoints and flow.js are unchanged. Session bridge writes remain owned by the background worker; no token fingerprints are logged. An additive entry loads the original
 background services first, then the Personal Instructions, license-policy and main-account helpers. Narrow hooks capture the original session before pool bootstrap; no donor pool-service code is imported.
 Neither pool-service.js nor shared/relay-client.js is included.
 Existing permissions and host permissions are unchanged.
@@ -43,8 +42,9 @@ Existing permissions and host permissions are unchanged.
 Cancel replay is restricted to HTTPS Lovable cancel requests for the current
 project. It does not replay another project's cancellation or a foreign URL.
 Instructions tabs close after successful save and return to the project tab.
-Invite acceptance recognizes successful `ok` or `accepted` replies, rejects
+Invite acceptance first uses the original direct PUT, with Worker fallback. It recognizes successful `ok` or `accepted` replies, rejects
 explicit failure and HTTP errors, and reuses the token for the matching pool email.
+Stale invite responses cannot reset the current session or its prompt counter. Switch requests are not automatically repeated after a lost reply, and malformed quota replies are not treated as confirmed availability.
 The Switching indicator closes on confirmed acceptance or after four seconds;
 visual expiry does not cancel the invite or claim that access is confirmed.
 

@@ -2269,18 +2269,21 @@
       ov.remove();
       try {
         /* Wake the service worker first (MV3 workers sleep after ~30s inactivity) */
+        var wakeRetries = 0;
         function doSwitch() {
           chrome.runtime.sendMessage({ type: "TRIVIS_SWITCH_ACCOUNT", inviteUrl: v || "" }, function (res) {
             if (chrome.runtime.lastError) {
-              /* SW was asleep — ping once to wake it, then retry after 1.5s */
+              /* Retry only a request that had no receiver. A lost reply may
+               * already have consumed a switch; never repeat it automatically. */
               var errMsg = chrome.runtime.lastError.message || "";
-              if (/not exist|context invalidated|disconnected|asynchronous response|closed before a response/i.test(errMsg)) {
+              if (wakeRetries < 1 && /receiving end does not exist|could not establish connection/i.test(errMsg)) {
+                wakeRetries += 1;
                 try { chrome.runtime.sendMessage({ type: "FOXGEN_PING" }, function() {}); } catch(_) {}
                 setTimeout(doSwitch, 1500);
                 return;
               }
               try { hideSwitchShield(); } catch (_) {}
-              toast(errMsg || "Extension error");
+              toast(/asynchronous response|closed before a response|disconnected/i.test(errMsg) ? "Switch result could not be confirmed. Check your account before trying again." : errMsg || "Extension error");
               return;
             }
             if (!res || !res.ok) {

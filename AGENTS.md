@@ -44,3 +44,7 @@ use the editor.
 - Scope cached quota to the active license and confirm matured slots with the worker; local clocks are display state, never switch authorization.
 - Compact UI/vendor scripts without runtime string decoding; reserve heavier protection for background/license logic to avoid taxing mobile interaction paths.
 - Schedule shared mode core at MAIN document-start and ISOLATED idle, not twice at document-start; Chrome can skip the second cross-world injection and remove quota or mode helpers.
+- Keep invitation confirmation on the baseline direct PUT with Worker fallback, and check selected-session identity before completion writes; stale responses must not complete a newer switch.
+- Never automatically replay a switch after an ambiguous message-port failure; the first request may already have consumed quota.
+- Compare complete session-token identities only inside the private session cache, never prefixes; shared JWT headers must not merge different accounts or be logged.
+- Route automatic switches through the existing manual switch routine; one pipeline preserves invitation dispatch, exclusion, backup, renewal data and quota history.

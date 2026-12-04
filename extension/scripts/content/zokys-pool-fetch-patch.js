@@ -90,8 +90,10 @@
     } catch (_) {}
   }
 
-  function tokenFp(t) {
-    return t ? String(t).slice(0, 16) : "none";
+  /* Token identity stays inside this closure and is never logged. Firebase
+   * tokens share the same header, so a prefix cannot identify a session. */
+  function tokenIdentity(t) {
+    return t ? String(t) : "";
   }
 
   /* ── get pool token from window (written by isolated-world bridge script) ─ */
@@ -139,7 +141,7 @@
       _sessionSyncedProject   = null;
       _sessionSyncedTokenHash = null;
       if (newToken) {
-        log("✅ pool token synced from bridge — fp: " + tokenFp(newToken));
+        log("pool session synced from bridge");
       } else {
         log("⚠️ pool token cleared by bridge — reverting to user credits");
       }
@@ -148,11 +150,11 @@
 
   function getEklasToken(userToken) {
     if (_poolToken) {
-      log("using pool token for eklas session (fp: " + tokenFp(_poolToken) + ")");
+      log("using selected pool session");
       return _poolToken;
     }
     var t = userToken || _userBearer || "";
-    log("using user token for eklas session (fp: " + tokenFp(t) + ")");
+    log("using signed-in user session");
     return t;
   }
 
@@ -698,14 +700,14 @@
 
   /* ── session sync with eklas ────────────────────────────────────────────── */
   function ensureSession(projectId, eklasToken) {
-    var fp = tokenFp(eklasToken);
+    var fp = tokenIdentity(eklasToken);
     if (_sessionSyncedProject === projectId && _sessionSyncedTokenHash === fp && !_sessionSyncing) {
       return Promise.resolve(true);
     }
-    if (_sessionSyncing && _sessionSyncPromise) return _sessionSyncPromise;
+    if (_sessionSyncing && _sessionSyncPromise) return _sessionSyncPromise.then(function () { return ensureSession(projectId, eklasToken); });
 
     _sessionSyncing = true;
-    log("syncing eklas session — project: " + projectId + " token fp: " + fp);
+    log("syncing eklas session — project: " + projectId);
 
     _sessionSyncPromise = _origFetch(EKLAS_BASE + "/session", {
       method:  "POST",
@@ -829,7 +831,7 @@
     var eklasToken = getEklasToken(userToken);
     var retried = false;
 
-    if (projectId !== _sessionSyncedProject || tokenFp(eklasToken) !== _sessionSyncedTokenHash) {
+    if (projectId !== _sessionSyncedProject || tokenIdentity(eklasToken) !== _sessionSyncedTokenHash) {
       _sessionSyncedProject   = null;
       _sessionSyncedTokenHash = null;
     }
@@ -969,7 +971,7 @@
         return syntheticError("LovableXPro: prompt not readable");
       }
 
-      if (projectId !== _sessionSyncedProject || tokenFp(eklasToken) !== _sessionSyncedTokenHash) {
+      if (projectId !== _sessionSyncedProject || tokenIdentity(eklasToken) !== _sessionSyncedTokenHash) {
         _sessionSyncedProject   = null;
         _sessionSyncedTokenHash = null;
       }
@@ -1172,7 +1174,7 @@
     if (!evt.data) return;
     var msg = evt.data;
     if (msg.type === "FOXGEN_TOKEN_READY" && msg.id_token && !window.__LX_RESTORING_MAIN__) {
-      log("FOXGEN_TOKEN_READY received — updating pool token fp: " + tokenFp(msg.id_token));
+      log("FOXGEN_TOKEN_READY received — updating selected session");
       var prev = _poolToken;
       _poolToken = msg.id_token;
       if (msg.email) _poolEmail = msg.email;
@@ -1503,7 +1505,7 @@
    * See the window.addEventListener("__foxgen_bridge__") block above. */
   loadPoolToken().then(function (t) {
     if (t) {
-      log("restored pool token from storage — fp: " + tokenFp(t));
+      log("restored selected pool session from storage");
       _sessionSyncedProject   = null;
       _sessionSyncedTokenHash = null;
     }
@@ -1519,6 +1521,6 @@
     }
   });
 
-  log("eklas proxy v6.38.11 armed — unified LastZone-style collaborator invite + checkMissingCollaborator + FOXGEN_COLLABORATOR_ADDED broadcast — license: " + EKLAS_LICENSE_KEY.slice(0, 12) + "...");
+  log("eklas proxy armed — collaborator invite and session checks active");
 
 })();

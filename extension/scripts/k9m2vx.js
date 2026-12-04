@@ -143,11 +143,12 @@ async function applyRemoteControl(data) {
 }
 
 async function isLicensed() {
-  const r = await chrome.storage.local.get([OK_KEY, TOKEN_KEY, EXP_KEY]);
+  const r = await chrome.storage.local.get([OK_KEY, TOKEN_KEY, EXP_KEY, LOCK_FLAG_KEY]);
   if (!(r[OK_KEY] === true || r[OK_KEY] === "1") || !r[TOKEN_KEY]) return false;
+  if (r[LOCK_FLAG_KEY] === true) return false;
   if (r[EXP_KEY]) {
     const t = Date.parse(r[EXP_KEY]);
-    if (t && Date.now() > t) {
+    if (!Number.isFinite(t) || Date.now() >= t) {
       await clearLicense();
       return false;
     }
@@ -180,7 +181,7 @@ async function revalidateFromServer() {
   // Local expiry first
   if (r[EXP_KEY]) {
     const t = Date.parse(r[EXP_KEY]);
-    if (t && Date.now() > t) {
+    if (!Number.isFinite(t) || Date.now() >= t) {
       await clearLicense();
       return { ok: false, reason: "expired" };
     }
@@ -616,7 +617,7 @@ async function acceptInviteAsPool(projectIdOrUrl, poolToken) {
       body: JSON.stringify({ projectId, poolToken }),
     });
     const data = await workerRes.json().catch(() => ({}));
-    console.log("[FoxGEN] acceptInviteAsPool worker fallback response:", data);
+    console.log("[FoxGEN] acceptInviteAsPool worker fallback status:", workerRes.status);
     return Boolean(workerRes.ok && data && data.ok !== false && data.accepted !== false && (data.ok === true || data.accepted === true));
   } catch (err) {
     console.error("[FoxGEN] acceptInviteAsPool worker fallback error:", err.message);
@@ -722,7 +723,7 @@ async function executeAccountSwitch(inviteUrl) {
 
   if (!poolData) return { ok: false, error: "Pool worker returned empty response." };
   /* Worker said no (no switches left / license refused): stop before any session change. */
-  if (poolData.ok === false && (poolStatus === 429 || poolStatus === 403 || poolStatus === 400 || poolData.error === "DAILY_SWITCH_LIMIT_REACHED")) {
+  if (poolStatus >= 400 || poolData.ok === false) {
     let msg = String(poolData.message || poolData.error || "Switch not allowed.");
     const next = Date.parse(poolData.next_switch_available_at || poolData.nextResetAt || (poolData.quota && poolData.quota.nextResetAt) || "");
     if (poolStatus === 429 && Number.isFinite(next)) msg = "No switches available. Next switch resets at " + new Date(next).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) + ".";
@@ -1122,34 +1123,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "FOXGEN_AUTO_SWITCH") {
     (async () => {
       try {
-        console.log("[FoxGEN SW] FOXGEN_AUTO_SWITCH received — calling pool worker...");
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 20000);
-        let poolResp;
-        try {
-          poolResp = await fetch(FOXGEN_POOL_WORKER_URL_CONST, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify((function (k) { return k ? { license_key: k, licenseKey: k } : {}; })(String(((await chrome.storage.local.get([TOKEN_KEY])) || {})[TOKEN_KEY] || "").trim())),
-            signal: ctrl.signal
-          });
-        } finally {
-          clearTimeout(timer);
+        if (!await isLicensed()) { sendResponse({ ok: false, error: "not_licensed" }); return; }
+        /* Use the existing switch pipeline, not a second token-only path that
+         * skips invitations, exclusion, refresh credentials and quota history. */
+        const result = await executeAccountSwitch((_sender && _sender.tab && _sender.tab.url) || "");
+        if (!result.ok) { sendResponse(result); return; }
+        const selected = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+        if (!selected.zokys_pool_access_token || selected.zokys_pool_token_email !== result.email) {
+          sendResponse({ ok: false, error: "Selected account changed." }); return;
         }
-        const poolData = await poolResp.json().catch(() => null);
-        if (poolData && poolData.ok && poolData.id_token) {
-          if (!await isLicensed()) { sendResponse({ ok: false, error: "not_licensed" }); return; }
-          await globalThis.LXMainAccount.capture();
-          await chrome.storage.local.set({
-            zokys_pool_access_token: poolData.id_token,
-            zokys_pool_token_at:     Date.now(),
-            zokys_pool_token_email:  poolData.email || ""
-          });
-          console.log("[FoxGEN SW] auto-switch ok — pool:", poolData.email);
-          sendResponse({ ok: true, id_token: poolData.id_token, email: poolData.email });
-        } else {
-          sendResponse({ ok: false, error: (poolData && poolData.error) || "worker error" });
-        }
+        sendResponse({ ok: true, id_token: selected.zokys_pool_access_token, email: selected.zokys_pool_token_email });
       } catch (e) {
         sendResponse({ ok: false, error: String(e.message || e) });
       }
@@ -1290,8 +1273,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const reply = (payload) => { try { sendResponse(payload); } catch (_) {} };
       try {
         const inviteLink = msg.inviteLink  || "";
-        const poolToken  = msg.poolToken   || "";
         const poolEmail  = msg.poolEmail   || "";
+        const stored = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+        const poolToken = stored.zokys_pool_token_email === poolEmail ? stored.zokys_pool_access_token || "" : "";
+        if (!poolToken) { reply({ ok: false, accepted: false, error: "Selected account changed or has no token." }); return; }
         const projectId  = msg.projectId   || "";
         console.log("[FoxGEN] FOXGEN_INVITE_LINK_CAPTURED — project:", projectId, "link:", inviteLink ? inviteLink.slice(0,80) : "none");
 
@@ -1310,6 +1295,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
            * Mark optimistically; eklas /session reset will force re-handshake. */
           console.warn("[FoxGEN] No projectId/inviteLink — pool invited by email (pending).");
           accepted = false;
+        }
+
+        const latest = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+        if (!accepted || latest.zokys_pool_access_token !== poolToken || latest.zokys_pool_token_email !== poolEmail) {
+          reply({ ok: false, accepted: false, error: accepted ? "Selected account changed." : "Invite acceptance could not be confirmed." });
+          return;
         }
 
         /* Reset pool fetch patch session state so next prompt does a fresh
@@ -1352,14 +1343,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const poolEmail = msg.poolEmail || msg.email;
     const senderTabId = _sender && _sender.tab && _sender.tab.id;
     console.log("[FoxGEN SW] Received FOXGEN_INVITE_SENT for:", poolEmail, projectId);
+    let acceptedToken = "";
 
     const callAccept = async function () {
       /* Use the token already minted by /switch, but never one for a different account. */
       const stored = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+      if (!projectId || !poolEmail || stored.zokys_pool_token_email !== poolEmail) {
+        return { ok: false, accepted: false, error: "Selected account changed or invitation is incomplete." };
+      }
       const poolToken = stored.zokys_pool_token_email === poolEmail ? stored.zokys_pool_access_token || "" : "";
+      acceptedToken = poolToken;
       const controller = new AbortController();
       const timeout = setTimeout(function () { controller.abort(); }, 10000);
       try {
+      /* Preserve the baseline's direct PUT first; the Worker is a fallback. */
+      if (poolToken) {
+        try {
+          const direct = await fetch(`https://api.lovable.dev/projects/${projectId}/collaborators/accept-invite`, {
+            method: "PUT",
+            headers: { "Authorization": `Bearer ${poolToken}`, "Content-Type": "application/json", "Origin": "https://lovable.dev", "Referer": "https://lovable.dev/" },
+            body: JSON.stringify({}),
+            signal: controller.signal
+          });
+          if (direct.ok) return { ok: true, accepted: true };
+        } catch (_) {}
+      }
       const res = await fetch("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1388,6 +1396,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     })
     .then(async function (data) {
       if (isAccepted(data)) {
+        const latest = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+        if (latest.zokys_pool_token_email !== poolEmail || (latest.zokys_pool_access_token || "") !== acceptedToken) {
+          try { sendResponse({ ok: false, accepted: false, error: "Selected account changed." }); } catch (_) {}
+          return;
+        }
         console.log("[FoxGEN SW] Pool account accepted invite successfully");
         await chrome.storage.local.set({ zokys_pool_session_dirty: true });
         await chrome.storage.local.remove("zokys_pending_invite_email");

@@ -7,11 +7,13 @@ const start = worker.indexOf('  if (msg.action === "FOXGEN_INVITE_SENT"');
 const end = worker.indexOf("  /* ── FOXGEN_DISPATCH_PROMPT", start);
 if (start < 0 || end < 0) throw new Error("Missing invite handler");
 
-async function accept(responses: { ok: boolean; data: Record<string, unknown> }[], email = "pool@example.com") {
+async function accept(responses: { ok: boolean; data: Record<string, unknown> }[], email = "pool@example.com", options: { directOk?: boolean; changeSession?: boolean } = {}) {
   const sent: Record<string, unknown>[] = [];
   const bodies: Record<string, unknown>[] = [];
   const writes: Record<string, unknown>[] = [];
   const removed: string[] = [];
+  const directRequests: { url: string; method: string; headers: Record<string, string> }[] = [];
+  const state = { zokys_pool_access_token: "fixture-token", zokys_pool_token_email: "pool@example.com" };
   let calls = 0;
   const result = await new Promise<Record<string, unknown>>((resolve) => {
     runInNewContext("(function(msg, _sender, sendResponse) {" + worker.slice(start, end) + "})(msg, sender, reply)", {
@@ -22,25 +24,43 @@ async function accept(responses: { ok: boolean; data: Record<string, unknown> }[
       clearTimeout() {},
       chrome: {
         storage: { local: {
-          get: async () => ({ zokys_pool_access_token: "fixture-token", zokys_pool_token_email: "pool@example.com" }),
+          get: async () => ({ ...state }),
           set: async (value: Record<string, unknown>) => { writes.push(value); },
           remove: async (key: string) => { removed.push(key); },
         } },
         tabs: { sendMessage: (_id: number, msg: Record<string, unknown>) => { sent.push(msg); } },
       },
-      fetch: async (url: string, options: { body: string }) => {
+      fetch: async (url: string, request: { body: string; method: string; headers: Record<string, string> }) => {
+        if (url.startsWith("https://api.lovable.dev/")) {
+          directRequests.push({ url, method: request.method, headers: request.headers });
+          if (options.changeSession) state.zokys_pool_access_token = "new-session-fixture";
+          return { ok: options.directOk === true, status: options.directOk ? 204 : 503 };
+        }
         expect(url).toBe("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept");
-        bodies.push(JSON.parse(options.body));
+        bodies.push(JSON.parse(request.body));
         const response = responses[calls++];
         if (!response) throw new Error("Unexpected accept retry");
         return { ok: response.ok, status: response.ok ? 200 : 500, json: async () => response.data };
       },
     });
   });
-  return { result, calls, sent, bodies, writes, removed };
+  return { result, calls, sent, bodies, writes, removed, directRequests };
 }
 
 describe("First-switch acceptance", () => {
+  it("uses the baseline direct PUT before any Worker fallback", async () => {
+    const r = await accept([], "pool@example.com", { directOk: true });
+    expect(r.result).toEqual({ ok: true, accepted: true });
+    expect(r.calls).toBe(0);
+    expect(r.directRequests).toEqual([{ url: "https://api.lovable.dev/projects/test-project/collaborators/accept-invite", method: "PUT", headers: { Authorization: "Bearer fixture-token", "Content-Type": "application/json", Origin: "https://lovable.dev", Referer: "https://lovable.dev/" } }]);
+  });
+  it("does not complete an older invitation after the selected session changes", async () => {
+    const r = await accept([], "pool@example.com", { directOk: true, changeSession: true });
+    expect(r.result["accepted"]).toBe(false);
+    expect(r.writes).toEqual([]);
+    expect(r.removed).toEqual([]);
+    expect(r.sent).toEqual([]);
+  });
   it("accepts ok-only worker success on the first call with the already minted matching token", async () => {
     const r = await accept([{ ok: true, data: { ok: true } }]);
     expect(r.calls).toBe(1);
@@ -69,9 +89,12 @@ describe("First-switch acceptance", () => {
     expect(r.result["ok"]).toBe(false);
     expect(r.sent.map(m => m["type"])).toEqual(["FOXGEN_SWITCH_FAILED"]);
   });
-  it("never forwards another pool account's stored token", async () => {
+  it("never accepts an invitation for another selected account", async () => {
     const r = await accept([{ ok: true, data: { ok: true } }], "other@example.com");
-    expect(r.bodies[0]?.["poolToken"]).toBe("");
+    expect(r.result["accepted"]).toBe(false);
+    expect(r.bodies).toEqual([]);
+    expect(r.directRequests).toEqual([]);
+    expect(r.writes).toEqual([]);
   });
   it("retries an unconfirmed invite once and reports only confirmed success", async () => {
     const r = await accept([{ ok: true, data: { ok: false } }, { ok: true, data: { ok: true, accepted: true } }]);
