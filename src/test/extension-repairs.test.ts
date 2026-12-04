@@ -105,7 +105,7 @@ describe("Captured links cannot falsely complete invitations", () => {
   async function captured(accepted: boolean) {
     const writes: Record<string, unknown>[] = [];
     const result = await new Promise<Record<string, unknown>>(reply => {
-      runInNewContext("(function(msg, sendResponse) {" + section(worker, '  if (msg.type === "FOXGEN_INVITE_LINK_CAPTURED")', '  /* ── FOXGEN_INVITE_SENT') + "})(msg, reply)", {
+      runInNewContext(section(worker, "function sameAccountEmail(", "async function acceptInviteAsPool(") + "(function(msg, sendResponse) {" + section(worker, '  if (msg.type === "FOXGEN_INVITE_LINK_CAPTURED")', '  /* ── FOXGEN_INVITE_SENT') + "})(msg, reply)", {
         msg: { type: "FOXGEN_INVITE_LINK_CAPTURED", projectId: "fixture-project", poolEmail: "pool@example.test", poolToken: "untrusted-fixture-token" }, reply, console: silent,
         acceptInviteAsPool: async (_project: string, token: string) => { expect(token).toBe("stored-fixture-token"); return accepted; },
         chrome: { storage: { local: { get: async () => ({ zokys_pool_access_token: "stored-fixture-token", zokys_pool_token_email: "pool@example.test" }), set: async (v: Record<string, unknown>, cb?: () => void) => { writes.push(v); cb?.(); } } }, tabs: { query: (_query: unknown, cb: (tabs: unknown[]) => void) => cb([]) } },
@@ -113,9 +113,10 @@ describe("Captured links cannot falsely complete invitations", () => {
     });
     return { result, writes };
   }
-  it("leaves counters and session state untouched on an unconfirmed invite", async () => {
+  it("keeps the selected session but leaves counters untouched on an unconfirmed invite", async () => {
     const r = await captured(false);
-    expect(r.result["ok"]).toBe(false); expect(r.result["accepted"]).toBe(false); expect(r.writes).toEqual([]);
+    expect(r.result).toEqual({ ok: true, accepted: false });
+    expect(r.writes).toEqual([{ zokys_pool_session_dirty: true }]);
   });
   it("updates the existing counters only on confirmed acceptance", async () => {
     const r = await captured(true);
@@ -173,5 +174,54 @@ describe("Different Firebase accounts do not share a cached session", () => {
     const f = session();
     await f.send("same-account-fixture-token"); await f.send("same-account-fixture-token");
     expect(f.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+describe("Switch finishing steps survive a same-account renewal", () => {
+  async function finish(renewal: "same" | "other" | "none") {
+    const state: Record<string, unknown> = { trivis_license_key: "fixture-license" };
+    const writes: Record<string, unknown>[] = [];
+    const injected: unknown[][] = [];
+    const messages: string[] = [];
+    let scripts = 0;
+    const fetch = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({ ok: true, id_token: "fixture-token", refresh_token: "fixture-refresh", email: "Pool@Example.test", uid: "fixture-uid", expires_at: 2000000000 }) }));
+    const scope: Record<string, any> = {
+      isLicensed: async () => true, deviceId: async () => "fixture-device", extractProjectId: () => "fixture-project", TOKEN_KEY: "trivis_license_key",
+      AbortController, setTimeout, clearTimeout, fetch, console: silent, LXMainAccount: { capture: async () => true },
+      injectPoolPatchIntoTab: async () => {},
+      chrome: {
+        storage: { local: { get: async () => ({ ...state }), set: async (value: Record<string, unknown>) => { writes.push(value); Object.assign(state, value); } } },
+        tabs: { query: async () => [{ id: 3, url: "https://lovable.dev/projects/fixture-project" }], sendMessage: (_id: number, msg: { type: string }) => { messages.push(msg.type); } },
+        scripting: { executeScript: async (details: { args?: unknown[] }) => {
+          scripts += 1;
+          // A renewal lands while the original finishing steps are still running.
+          if (scripts === 1 && renewal === "same") Object.assign(state, { zokys_pool_access_token: "renewed-fixture-token" });
+          if (scripts === 1 && renewal === "other") Object.assign(state, { zokys_pool_access_token: "other-fixture-token", zokys_pool_token_email: "other@example.test" });
+          if (details.args) injected.push(details.args);
+          return [];
+        } },
+      },
+    };
+    runInNewContext(section(worker, "function sameAccountEmail(", "async function acceptInviteAsPool(") + section(worker, "async function executeAccountSwitch(", "/* ── Inject pool JWT"), scope);
+    const result = await scope["executeAccountSwitch"]("https://lovable.dev/projects/fixture-project");
+    await vi.waitFor(() => { if (renewal !== "other") expect(injected).toHaveLength(1); });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return { result, writes, injected, messages };
+  }
+  it("still invites, completes and injects the renewed token for the same account", async () => {
+    const r = await finish("same");
+    expect(r.result.ok).toBe(true);
+    expect(r.messages).toContain("ZOKYS_AUTO_INVITE_POOL");
+    expect(r.writes).toContainEqual(expect.objectContaining({ zokys_switch_step: "done", zokys_switch_pending: false }));
+    expect(r.injected).toEqual([["renewed-fixture-token", "Pool@Example.test", "fixture-uid"]]);
+  });
+  it("runs the original finishing steps unchanged without a renewal", async () => {
+    const r = await finish("none");
+    expect(r.injected).toEqual([["fixture-token", "Pool@Example.test", "fixture-uid"]]);
+  });
+  it("lets a newer switch to another account win", async () => {
+    const r = await finish("other");
+    expect(r.messages).not.toContain("ZOKYS_AUTO_INVITE_POOL");
+    expect(r.writes.some(value => value["zokys_switch_step"] === "done")).toBe(false);
+    expect(r.injected).toEqual([]);
   });
 });

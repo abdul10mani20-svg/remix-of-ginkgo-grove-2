@@ -1,4 +1,9 @@
 # Extension merge
+## Switch completion restoration (6.38.40)
+- [x] Diff current switch path against 6.38.28 and 6.38.31; restore finishing steps that a same-account token renewal could abort, case-insensitive invite matching, separate PUT/Worker deadlines, baseline session reset on unconfirmed invites, and baseline Switching screen timing.
+- [x] Rebuild both editions; 103 tests and all installed-browser suites pass for both.
+- [ ] Confirm one real licensed switch end to end — needs the user's browser, license and Lovable session.
+
 ## Worker and extension repair verification
 - [x] Inspect uploaded original Worker: three fallback accounts, original Firebase exchange and exact PUT acceptance; no quota enforcement. Upload is reference text, not deployable JavaScript as supplied.
 - [x] Inspect pre-deployment settings and version history; the historical source-download endpoint returned 405, so a prior-source comparison was unavailable. The uploaded reference has three fallback accounts and the separate verified pool has 41 unique records.

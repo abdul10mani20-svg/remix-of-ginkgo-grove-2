@@ -2264,7 +2264,9 @@
         chrome.storage.local.set({ zokys_switch_shield: true });
       } catch (_) {}
       try {
-        showSwitchShield("Switching…");
+        /* Cover the whole Worker request (20s timeout) plus the main-account
+         * backup; the four-second fallback starts only after a success reply. */
+        showSwitchShield("Switching…", 30000);
       } catch (_) {}
       ov.remove();
       try {
@@ -2306,8 +2308,16 @@
               if (Object.keys(storagePayload).length) chrome.storage.local.set(storagePayload);
             } catch (_) {}
 
-            /* A token response starts the invite; it is not confirmation of access.
-             * Do not reopen the shield or restart its four-second deadline. */
+            /* Baseline feedback: label the bar button, keep the shield up while the
+             * invite runs, and fall back four seconds after this success reply. */
+            try {
+              var swBtnEl = document.getElementById("vx-account-switch");
+              if (swBtnEl) {
+                swBtnEl.textContent = "Switched";
+                setTimeout(function () { try { swBtnEl.textContent = "Switch"; } catch (_) {} }, 2500);
+              }
+            } catch (_) {}
+            try { showSwitchShield("Switching…"); armSwitchShield(4000); } catch (_) {}
             try { toast("Switching…"); } catch (_) {}
 
             /* Dispatch to MAIN world to trigger autoAddCollaboratorViaDOM */
@@ -2332,7 +2342,11 @@
   }
 
   var switchShieldTimer = null;
-  function showSwitchShield(msg) {
+  function armSwitchShield(ms) {
+    if (switchShieldTimer !== null) clearTimeout(switchShieldTimer);
+    switchShieldTimer = setTimeout(function () { hideSwitchShield(); }, ms);
+  }
+  function showSwitchShield(msg, waitMs) {
     /* Never use rocket for switch — it blocks the whole page (pointer-events) */
     try {
       if (typeof window.__zokysSendAnimHide === "function") window.__zokysSendAnimHide();
@@ -2371,7 +2385,7 @@
       '<div class="zk-dots"><b></b><b></b><b></b></div>'
     ].join("");
     document.documentElement.appendChild(sh);
-    switchShieldTimer = setTimeout(function () { hideSwitchShield(); }, 4000);
+    armSwitchShield(typeof waitMs === "number" ? waitMs : 4000);
   }
 
   function hideSwitchShield() {

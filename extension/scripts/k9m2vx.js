@@ -582,6 +582,25 @@ async function addPoolToProject(projectId, poolEmail, mainToken) {
  *   2. Open invite URL in a NEW hidden tab — pool account is logged in, SPA accepts invite
  *   3. Close the tab after 4s (enough for SPA to process)
  */
+/* Emails from the Worker, Share dialog and Lovable errors may differ only in case. */
+function sameAccountEmail(a, b) {
+  const left = String(a || "").trim().toLowerCase();
+  return Boolean(left) && left === String(b || "").trim().toLowerCase();
+}
+
+/* Token of the account that is still selected, or "" after a restore or newer switch.
+ * Compared by account, so a same-account renewal never aborts the original flow. */
+async function selectedPoolToken(email) {
+  const cur = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
+  return cur.zokys_pool_access_token && sameAccountEmail(cur.zokys_pool_token_email, email) ? cur.zokys_pool_access_token : "";
+}
+
+function timedFetch(url, init, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, Object.assign({}, init, { signal: ctrl.signal })).finally(() => clearTimeout(timer));
+}
+
 async function acceptInviteAsPool(projectIdOrUrl, poolToken) {
   if (!projectIdOrUrl) return false;
 
@@ -593,7 +612,7 @@ async function acceptInviteAsPool(projectIdOrUrl, poolToken) {
 
   // Strategy A: Direct PUT to Lovable API from Chrome extension background worker
   try {
-    const res = await fetch(`https://api.lovable.dev/projects/${projectId}/collaborators/accept-invite`, {
+    const res = await timedFetch(`https://api.lovable.dev/projects/${projectId}/collaborators/accept-invite`, {
       method: "PUT",
       headers: {
         "Authorization": `Bearer ${poolToken}`,
@@ -602,7 +621,7 @@ async function acceptInviteAsPool(projectIdOrUrl, poolToken) {
         "Referer": "https://lovable.dev/",
       },
       body: JSON.stringify({}),
-    });
+    }, 10000);
     console.log(`[FoxGEN] acceptInviteAsPool direct API status: ${res.status}`);
     if (res.ok) return true;
   } catch (err) {
@@ -611,11 +630,11 @@ async function acceptInviteAsPool(projectIdOrUrl, poolToken) {
 
   // Strategy B: Fallback to Cloudflare Worker /accept endpoint
   try {
-    const workerRes = await fetch("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept", {
+    const workerRes = await timedFetch("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ projectId, poolToken }),
-    });
+    }, 15000);
     const data = await workerRes.json().catch(() => ({}));
     console.log("[FoxGEN] acceptInviteAsPool worker fallback status:", workerRes.status);
     return Boolean(workerRes.ok && data && data.ok !== false && data.accepted !== false && (data.ok === true || data.accepted === true));
@@ -808,7 +827,7 @@ async function executeAccountSwitch(inviteUrl) {
       }
     } catch (_) {}
 
-    if ((await chrome.storage.local.get("zokys_pool_access_token")).zokys_pool_access_token !== poolToken) return;
+    if (!await selectedPoolToken(poolUserEmail)) return;
     /* ── Step 3: invite pool as collaborator via DOM automation (Share dialog) ─
      *
      * Lovable has NO public REST API for adding collaborators — every guessed
@@ -834,7 +853,7 @@ async function executeAccountSwitch(inviteUrl) {
       console.warn("[FoxGEN] DOM invite dispatch error:", e.message);
     }
 
-    if ((await chrome.storage.local.get("zokys_pool_access_token")).zokys_pool_access_token !== poolToken) return;
+    if (!await selectedPoolToken(poolUserEmail)) return;
     /* ── Step 4: finish — clear pending, notify main tab ─────────────────── */
     await chrome.storage.local.set({
       zokys_switch_step:    "done",
@@ -853,7 +872,8 @@ async function executeAccountSwitch(inviteUrl) {
         if (!t.id) continue;
         try {
           chrome.tabs.sendMessage(t.id, { type: "ZOKYS_POOL_TOKEN_READY" });
-          if ((await chrome.storage.local.get("zokys_pool_access_token")).zokys_pool_access_token !== poolToken) return;
+          const liveToken = await selectedPoolToken(poolUserEmail);
+          if (!liveToken) return;
           /* Inject FOXGEN_TOKEN_READY into page via scripting so MAIN world fetch
            * patch receives it and calls bootstrapLovableSession immediately */
           chrome.scripting.executeScript({
@@ -862,7 +882,7 @@ async function executeAccountSwitch(inviteUrl) {
             func: function (tok, em, uid) {
               window.postMessage({ type: "FOXGEN_TOKEN_READY", id_token: tok, email: em, uid: uid }, "*");
             },
-            args: [poolToken, poolUserEmail, poolUserId]
+            args: [liveToken, poolUserEmail, poolUserId]
           });
         } catch(_) {}
       }
@@ -1274,8 +1294,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       try {
         const inviteLink = msg.inviteLink  || "";
         const poolEmail  = msg.poolEmail   || "";
-        const stored = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
-        const poolToken = stored.zokys_pool_token_email === poolEmail ? stored.zokys_pool_access_token || "" : "";
+        const poolToken = await selectedPoolToken(poolEmail);
         if (!poolToken) { reply({ ok: false, accepted: false, error: "Selected account changed or has no token." }); return; }
         const projectId  = msg.projectId   || "";
         console.log("[FoxGEN] FOXGEN_INVITE_LINK_CAPTURED — project:", projectId, "link:", inviteLink ? inviteLink.slice(0,80) : "none");
@@ -1297,15 +1316,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           accepted = false;
         }
 
-        const latest = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
-        if (!accepted || latest.zokys_pool_access_token !== poolToken || latest.zokys_pool_token_email !== poolEmail) {
-          reply({ ok: false, accepted: false, error: accepted ? "Selected account changed." : "Invite acceptance could not be confirmed." });
+        if (!await selectedPoolToken(poolEmail)) {
+          reply({ ok: false, accepted: false, error: "Selected account changed." });
           return;
         }
 
-        /* Reset pool fetch patch session state so next prompt does a fresh
-         * eklas /session handshake with the now-collaborator pool account   */
+        /* Baseline: always reset the pool fetch patch session state so the next
+         * prompt does a fresh eklas /session handshake with this pool account. */
         await chrome.storage.local.set({ zokys_pool_session_dirty: true });
+        if (!accepted) {
+          /* Baseline kept the selected session and let the next prompt retry the
+           * invite; only confirmed acceptance updates counters or reports success. */
+          reply({ ok: true, accepted: false });
+          return;
+        }
 
         /* Reset prompt counter to 10/10 */
         chrome.storage.local.set({
@@ -1343,61 +1367,56 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const poolEmail = msg.poolEmail || msg.email;
     const senderTabId = _sender && _sender.tab && _sender.tab.id;
     console.log("[FoxGEN SW] Received FOXGEN_INVITE_SENT for:", poolEmail, projectId);
-    let acceptedToken = "";
 
     const callAccept = async function () {
       /* Use the token already minted by /switch, but never one for a different account. */
-      const stored = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
-      if (!projectId || !poolEmail || stored.zokys_pool_token_email !== poolEmail) {
-        return { ok: false, accepted: false, error: "Selected account changed or invitation is incomplete." };
+      const poolToken = projectId && poolEmail ? await selectedPoolToken(poolEmail) : "";
+      if (!poolToken) {
+        return { ok: false, accepted: false, stale: true, error: "Selected account changed or invitation is incomplete." };
       }
-      const poolToken = stored.zokys_pool_token_email === poolEmail ? stored.zokys_pool_access_token || "" : "";
-      acceptedToken = poolToken;
-      const controller = new AbortController();
-      const timeout = setTimeout(function () { controller.abort(); }, 10000);
+      /* Preserve the baseline's direct PUT first; the Worker is a fallback.
+       * Each request has its own deadline so a slow PUT cannot cancel the fallback. */
       try {
-      /* Preserve the baseline's direct PUT first; the Worker is a fallback. */
-      if (poolToken) {
-        try {
-          const direct = await fetch(`https://api.lovable.dev/projects/${projectId}/collaborators/accept-invite`, {
-            method: "PUT",
-            headers: { "Authorization": `Bearer ${poolToken}`, "Content-Type": "application/json", "Origin": "https://lovable.dev", "Referer": "https://lovable.dev/" },
-            body: JSON.stringify({}),
-            signal: controller.signal
-          });
-          if (direct.ok) return { ok: true, accepted: true };
-        } catch (_) {}
-      }
-      const res = await fetch("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept", {
+        const direct = await timedFetch(`https://api.lovable.dev/projects/${projectId}/collaborators/accept-invite`, {
+          method: "PUT",
+          headers: { "Authorization": `Bearer ${poolToken}`, "Content-Type": "application/json", "Origin": "https://lovable.dev", "Referer": "https://lovable.dev/" },
+          body: JSON.stringify({})
+        }, 10000);
+        if (direct.ok) return { ok: true, accepted: true };
+      } catch (_) {}
+      const res = await timedFetch("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: projectId, email: poolEmail, poolEmail: poolEmail, poolToken: poolToken }),
-        signal: controller.signal
-      });
-      const data = await res.json();
+        body: JSON.stringify({ projectId: projectId, email: poolEmail, poolEmail: poolEmail, poolToken: poolToken })
+      }, 15000);
+      const data = await res.json().catch(function () { return {}; });
       return res.ok ? data : { ok: false, accepted: false, error: data && data.error || "Invite acceptance failed (HTTP " + res.status + ")." };
-      } finally { clearTimeout(timeout); }
     };
     const isAccepted = function (data) {
       return Boolean(data && data.ok !== false && data.accepted !== false && (data.ok === true || data.accepted === true));
     };
-    const notifyFailure = function (error) {
+    const notifyFailure = function () {
       if (senderTabId) {
-        try { chrome.tabs.sendMessage(senderTabId, { type: "FOXGEN_SWITCH_FAILED", error: error || "Invite acceptance could not be confirmed." }); } catch (_) {}
+        /* The selected session stays active, as in the baseline; the next prompt
+         * re-sends the invite automatically if Lovable still needs it. */
+        try { chrome.tabs.sendMessage(senderTabId, { type: "FOXGEN_SWITCH_FAILED", error: "Switched account is active. Project access is still being confirmed and will retry on your next prompt." }); } catch (_) {}
       }
     };
 
     /* Lovable may need a moment to register the invite — retry once if not accepted */
     callAccept()
     .then(function (data) {
-      if (isAccepted(data)) return data;
+      if (isAccepted(data) || (data && data.stale)) return data;
       console.warn("[FoxGEN SW] /accept not accepted yet, retrying in 2s");
       return new Promise(function (r) { setTimeout(r, 2000); }).then(callAccept);
     })
     .then(async function (data) {
+      if (data && data.stale) {
+        try { sendResponse({ ok: false, accepted: false, error: data.error }); } catch (_) {}
+        return;
+      }
       if (isAccepted(data)) {
-        const latest = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
-        if (latest.zokys_pool_token_email !== poolEmail || (latest.zokys_pool_access_token || "") !== acceptedToken) {
+        if (!await selectedPoolToken(poolEmail)) {
           try { sendResponse({ ok: false, accepted: false, error: "Selected account changed." }); } catch (_) {}
           return;
         }
@@ -1415,13 +1434,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         try { sendResponse({ ok: true, accepted: true }); } catch (_) {}
       } else {
         console.error("[FoxGEN SW] Worker /accept did not confirm acceptance");
-        notifyFailure(data && data.error);
+        if (await selectedPoolToken(poolEmail)) await chrome.storage.local.set({ zokys_pool_session_dirty: true });
+        notifyFailure();
         try { sendResponse({ ok: false, accepted: false, error: data && data.error }); } catch (_) {}
       }
     })
     .catch(function (err) {
-      console.error("[FoxGEN SW] Error calling /accept:", err);
-      notifyFailure(err.message);
+      console.error("[FoxGEN SW] Error calling /accept:", err && err.message);
+      notifyFailure();
       try { sendResponse({ ok: false, error: err.message }); } catch (_) {}
     });
 

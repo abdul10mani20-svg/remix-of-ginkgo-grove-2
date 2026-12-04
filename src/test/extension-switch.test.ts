@@ -6,17 +6,21 @@ const worker = readFileSync("extension/scripts/k9m2vx.js", "utf8");
 const start = worker.indexOf('  if (msg.action === "FOXGEN_INVITE_SENT"');
 const end = worker.indexOf("  /* ── FOXGEN_DISPATCH_PROMPT", start);
 if (start < 0 || end < 0) throw new Error("Missing invite handler");
+const helpersStart = worker.indexOf("function sameAccountEmail(");
+const helpersEnd = worker.indexOf("async function acceptInviteAsPool(", helpersStart);
+if (helpersStart < 0 || helpersEnd < 0) throw new Error("Missing account helpers");
+const helpers = worker.slice(helpersStart, helpersEnd);
 
-async function accept(responses: { ok: boolean; data: Record<string, unknown> }[], email = "pool@example.com", options: { directOk?: boolean; changeSession?: boolean } = {}) {
+async function accept(responses: { ok: boolean; data: Record<string, unknown> }[], email = "pool@example.com", options: { directOk?: boolean; renewSession?: boolean; selectOther?: boolean; storedEmail?: string } = {}) {
   const sent: Record<string, unknown>[] = [];
   const bodies: Record<string, unknown>[] = [];
   const writes: Record<string, unknown>[] = [];
   const removed: string[] = [];
   const directRequests: { url: string; method: string; headers: Record<string, string> }[] = [];
-  const state = { zokys_pool_access_token: "fixture-token", zokys_pool_token_email: "pool@example.com" };
+  const state = { zokys_pool_access_token: "fixture-token", zokys_pool_token_email: options.storedEmail || "pool@example.com" };
   let calls = 0;
   const result = await new Promise<Record<string, unknown>>((resolve) => {
-    runInNewContext("(function(msg, _sender, sendResponse) {" + worker.slice(start, end) + "})(msg, sender, reply)", {
+    runInNewContext(helpers + "(function(msg, _sender, sendResponse) {" + worker.slice(start, end) + "})(msg, sender, reply)", {
       msg: { type: "FOXGEN_INVITE_SENT", projectId: "test-project", poolEmail: email },
       sender: { tab: { id: 7 } }, reply: resolve,
       console: { log() {}, warn() {}, error() {} }, AbortController,
@@ -33,7 +37,8 @@ async function accept(responses: { ok: boolean; data: Record<string, unknown> }[
       fetch: async (url: string, request: { body: string; method: string; headers: Record<string, string> }) => {
         if (url.startsWith("https://api.lovable.dev/")) {
           directRequests.push({ url, method: request.method, headers: request.headers });
-          if (options.changeSession) state.zokys_pool_access_token = "new-session-fixture";
+          if (options.renewSession) state.zokys_pool_access_token = "renewed-fixture-token";
+          if (options.selectOther) { state.zokys_pool_access_token = "other-fixture-token"; state.zokys_pool_token_email = "other@example.com"; }
           return { ok: options.directOk === true, status: options.directOk ? 204 : 503 };
         }
         expect(url).toBe("https://shiny-star-dc3a.abdul10mani20.workers.dev/accept");
@@ -54,12 +59,22 @@ describe("First-switch acceptance", () => {
     expect(r.calls).toBe(0);
     expect(r.directRequests).toEqual([{ url: "https://api.lovable.dev/projects/test-project/collaborators/accept-invite", method: "PUT", headers: { Authorization: "Bearer fixture-token", "Content-Type": "application/json", Origin: "https://lovable.dev", Referer: "https://lovable.dev/" } }]);
   });
-  it("does not complete an older invitation after the selected session changes", async () => {
-    const r = await accept([], "pool@example.com", { directOk: true, changeSession: true });
+  it("does not complete an older invitation after another account is selected", async () => {
+    const r = await accept([], "pool@example.com", { directOk: true, selectOther: true });
     expect(r.result["accepted"]).toBe(false);
     expect(r.writes).toEqual([]);
     expect(r.removed).toEqual([]);
     expect(r.sent).toEqual([]);
+  });
+  it("still completes when the same account's session is renewed mid-acceptance", async () => {
+    const r = await accept([], "pool@example.com", { directOk: true, renewSession: true });
+    expect(r.result).toEqual({ ok: true, accepted: true });
+    expect(r.sent.map(m => m["type"])).toEqual(["FOXGEN_SWITCH_COMPLETE", "FOXGEN_COLLABORATOR_READY"]);
+  });
+  it("matches the invited account regardless of email letter case", async () => {
+    const r = await accept([], "Pool@Example.com", { directOk: true });
+    expect(r.result).toEqual({ ok: true, accepted: true });
+    expect(r.directRequests).toHaveLength(1);
   });
   it("accepts ok-only worker success on the first call with the already minted matching token", async () => {
     const r = await accept([{ ok: true, data: { ok: true } }]);
@@ -81,7 +96,9 @@ describe("First-switch acceptance", () => {
     expect(r.calls).toBe(2);
     expect(r.result["accepted"]).toBe(false);
     expect(r.sent.map(m => m["type"])).toEqual(["FOXGEN_SWITCH_FAILED"]);
-    expect(r.writes).toEqual([]);
+    // Baseline keeps the selected session and only forces a fresh handshake.
+    expect(r.writes).toEqual([{ zokys_pool_session_dirty: true }]);
+    expect(r.removed).toEqual([]);
   });
   it("does not accept an HTTP error even if its body says ok", async () => {
     const response = { ok: false, data: { ok: true } };
@@ -114,7 +131,7 @@ describe("Bounded Switching indicator", () => {
     const set = vi.fn();
     const local: Record<string, any> = { document, window: {}, chrome: { storage: { local: { set } } }, setTimeout, clearTimeout };
     runInNewContext(bar.slice(start, end), local);
-    return { show: local["showSwitchShield"] as () => void, hide: local["hideSwitchShield"] as () => void, set };
+    return { show: local["showSwitchShield"] as () => void, hide: local["hideSwitchShield"] as () => void, arm: local["armSwitchShield"] as (ms: number) => void, set };
   }
   it("expires at exactly four seconds without cancelling or changing background state", () => {
     vi.useFakeTimers();
@@ -125,6 +142,26 @@ describe("Bounded Switching indicator", () => {
     vi.advanceTimersByTime(1);
     expect(document.getElementById("zokys-switch-shield")).toBeNull();
     expect(s.set.mock.calls).toEqual([[{ zokys_switch_shield: false }]]);
+  });
+  it("keeps the shield up while the switch request is still running", () => {
+    vi.useFakeTimers();
+    const s = shield();
+    (s.show as (msg: string, wait: number) => void)("Switching…", 30000);
+    vi.advanceTimersByTime(29999);
+    expect(document.getElementById("zokys-switch-shield")).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(document.getElementById("zokys-switch-shield")).toBeNull();
+  });
+  it("falls back four seconds after a success reply", () => {
+    vi.useFakeTimers();
+    const s = shield();
+    (s.show as (msg: string, wait: number) => void)("Switching…", 30000);
+    vi.advanceTimersByTime(10000);
+    s.arm(4000);
+    vi.advanceTimersByTime(3999);
+    expect(document.getElementById("zokys-switch-shield")).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(document.getElementById("zokys-switch-shield")).toBeNull();
   });
   it("does not extend the deadline when shown twice", () => {
     vi.useFakeTimers();
