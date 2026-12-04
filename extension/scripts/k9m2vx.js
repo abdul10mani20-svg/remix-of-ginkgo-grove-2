@@ -1149,7 +1149,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const result = await executeAccountSwitch((_sender && _sender.tab && _sender.tab.url) || "");
         if (!result.ok) { sendResponse(result); return; }
         const selected = await chrome.storage.local.get(["zokys_pool_access_token", "zokys_pool_token_email"]);
-        if (!selected.zokys_pool_access_token || selected.zokys_pool_token_email !== result.email) {
+        if (!selected.zokys_pool_access_token || !sameAccountEmail(selected.zokys_pool_token_email, result.email)) {
           sendResponse({ ok: false, error: "Selected account changed." }); return;
         }
         sendResponse({ ok: true, id_token: selected.zokys_pool_access_token, email: selected.zokys_pool_token_email });
