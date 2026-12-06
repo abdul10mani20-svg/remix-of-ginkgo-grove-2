@@ -6,7 +6,7 @@
   window.__lxDualModeBridge__ = true;
 
   function normalizeMode(mode) {
-    return mode === "build" ? "build" : "chat";
+    return mode === "chat" ? "chat" : "build";
   }
 
   function syncModeToPage(mode) {
@@ -22,7 +22,13 @@
   }
 
   try {
-    chrome.storage.local.get(["lx_active_mode"], function (stored) {
+    chrome.storage.local.get(["lx_active_mode", "lx_mode_default_build_v1"], function (stored) {
+      /* Older builds saved Chat as an implicit default; reset it once so prompts route through Build. */
+      if (stored && !stored.lx_mode_default_build_v1) {
+        chrome.storage.local.set({ lx_active_mode: "build", lx_mode_default_build_v1: true });
+        syncModeToPage("build");
+        return;
+      }
       syncModeToPage(stored && stored.lx_active_mode);
     });
 
@@ -31,6 +37,6 @@
       syncModeToPage(changes.lx_active_mode.newValue);
     });
   } catch (_) {
-    syncModeToPage("chat");
+    syncModeToPage("build");
   }
 })();

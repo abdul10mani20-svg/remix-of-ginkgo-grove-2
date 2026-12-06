@@ -682,7 +682,6 @@ async function executeAccountSwitch(inviteUrl) {
    * ──────────────────────────────────────────────────────────────────────── */
 
   const FOXGEN_POOL_WORKER_URL = "https://shiny-star-dc3a.abdul10mani20.workers.dev/switch";
-  const POOL_DEFAULT_PASS = "Abdulmani15";
 
   const devId = await deviceId();
   const prevPool = await chrome.storage.local.get(["zokys_last_pool_email"]);
@@ -750,7 +749,7 @@ async function executeAccountSwitch(inviteUrl) {
   }
 
   const email    = String(poolData.email || "").trim();
-  const password = String(poolData.password || POOL_DEFAULT_PASS).trim();
+  const password = String(poolData.password || "").trim();
 
   if (!email) return { ok: false, error: "Pool worker did not return an email address." };
 

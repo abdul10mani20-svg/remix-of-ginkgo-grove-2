@@ -42,14 +42,14 @@
       return MODE_WORDS[labelWords(label)[0]] || "";
     }
     function normalizeMode(mode) {
-      return mode === "build" ? "build" : "chat";
+      return mode === "chat" ? "chat" : "build";
     }
     function needsNativeSwitch(extensionMode, nativeMode) {
       if (!nativeMode) return false;
       return normalizeMode(extensionMode) === "chat" ? nativeMode !== "chat" : nativeMode === "chat";
     }
     return {
-      DEFAULT_MODE: "chat",
+      DEFAULT_MODE: "build",
       BUILD_COMMAND: "buildit",
       normalizeMode: normalizeMode,
       nativeModeFromLabel: nativeModeFromLabel,
@@ -64,13 +64,13 @@
       return BUILT_IN_CORE[name];
     }
   });
-  let activeMode = "chat";
+  let activeMode = "build";
   let sending = false;
   let statusTimer = 0;
   const nativeSyncTimers = [];
 
   function normalizeMode(mode) {
-    return core ? core.normalizeMode(mode) : (mode === "build" ? "build" : "chat");
+    return core ? core.normalizeMode(mode) : (mode === "chat" ? "chat" : "build");
   }
 
   function setStatus(message, isError) {
@@ -1380,7 +1380,7 @@
       if (readNativeMode() !== activeMode && !aligning && !nativeSyncTimers.length) requestNativeAlign(activeMode);
     });
   } catch (_) {
-    setActiveMode("chat");
+    setActiveMode("build");
   }
 
   chrome.runtime.onMessage.addListener(function (request, _sender, sendResponse) {

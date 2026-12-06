@@ -25,7 +25,7 @@
   function isChatMode() { return window.__LX_ACTIVE_MODE__ === "chat"; }
   window.addEventListener("message", function (event) {
     if (event.source !== window || !event.data || event.data.source !== "LX_BRIDGE_TO_PAGE" || event.data.type !== "SET_ACTIVE_MODE") return;
-    window.__LX_ACTIVE_MODE__ = event.data.mode === "build" ? "build" : "chat";
+    window.__LX_ACTIVE_MODE__ = event.data.mode === "chat" ? "chat" : "build";
   });
   function nativeChatBody(text) {
     return globalThis.LXDualMode ? globalThis.LXDualMode.withNativeChatMode(text) : text;
@@ -838,6 +838,8 @@
     if (!ok) return syntheticError("Active license required");
     return refreshPoolSession(false).then(function (state) {
     if (!state.ok && state.selected) return syntheticError("Switched session needs renewal; your account has been kept.");
+    /* A selected pool account without a usable token must never fall back to the signed-in user's own token. */
+    if (state.selected && !_poolToken) return syntheticError("Switched session needs renewal; your account has been kept.");
     return _userTokenReady.then(function () { return waitForEklasToken(null, null, TOKEN_WAIT_MS); }).then(function (eklasToken) {
     if (!eklasToken) return syntheticError("LovableXPro: session not ready");
     var retried = false;
@@ -970,6 +972,7 @@
       reportUserUid();
       return refreshPoolSession(false).then(function (state) {
         if (!state.ok && state.selected) throw new Error("Switched session needs renewal. Please retry; your selected account has been kept.");
+        if (state.selected && !_poolToken) throw new Error("Switched session needs renewal. Please retry; your selected account has been kept.");
         return waitForEklasToken(input, init, TOKEN_WAIT_MS);
       }).then(function (eklasToken) {
       var switched = !!_poolToken;

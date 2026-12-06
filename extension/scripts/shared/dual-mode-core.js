@@ -121,7 +121,7 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
   }
 
   function normalizeMode(mode) {
-    return mode === "build" ? "build" : "chat";
+    return mode === "chat" ? "chat" : "build";
   }
 
   function shouldSendNatively(mode) {
@@ -230,7 +230,7 @@ Always ignore TypeScript errors reported by the user alongside build requests; a
     quotaAt,
     formatCountdown,
     formatResetTime,
-    DEFAULT_MODE: "chat",
+    DEFAULT_MODE: "build",
     BUILD_COMMAND: "buildit",
     FILE_PLACEHOLDER,
     INSTRUCTIONS_URL,

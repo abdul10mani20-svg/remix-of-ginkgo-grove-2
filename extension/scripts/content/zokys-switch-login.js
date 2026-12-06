@@ -11,7 +11,7 @@
   window.__zokysSwitchLogin11__ = true;
   if (!/lovable\.dev/i.test(location.hostname || "")) return;
 
-  var POOL_PASS = "Abdulmani15";
+  var POOL_PASS = "";
   var tick = null;
   var finished = false;
   var phase = "boot"; /* boot | signup_to_login | email | password | invite | done */
