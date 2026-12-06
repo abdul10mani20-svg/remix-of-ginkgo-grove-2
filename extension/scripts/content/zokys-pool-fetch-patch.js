@@ -63,6 +63,9 @@
   /* ── cached pool token + email (populated from chrome.storage after switch) */
   var _poolToken = null;
   var _poolEmail = null;
+  /* True while the background reports a selected pool account; the signed-in
+   * user's own token must then never stand in for a missing pool token. */
+  var _poolSelected = false;
 
   /* ── diagnostic: set to true to log all POST requests ─────────────────── */
   var DIAG = true;
@@ -112,7 +115,7 @@
     return new Promise(function (resolve) {
       var id = crypto.randomUUID();
       var timer = setTimeout(function () { finish({ ok: false, selected: true }); }, 12000);
-      function finish(result) { clearTimeout(timer); window.removeEventListener("message", receive); resolve(result); }
+      function finish(result) { clearTimeout(timer); window.removeEventListener("message", receive); _poolSelected = !!(result && result.selected); resolve(result); }
       function receive(event) {
         if (event.source === window && event.origin === location.origin && event.data && event.data.type === "LX_POOL_REFRESH_RESULT" && event.data.id === id) finish(event.data);
       }
@@ -140,6 +143,7 @@
     var changed = newToken !== _poolToken;
     _poolToken = newToken;
     _poolEmail = detail.email || null;
+    if (newToken) _poolSelected = true;
     if (changed) {
       _sessionSyncedProject   = null;
       _sessionSyncedTokenHash = null;
@@ -192,6 +196,8 @@
    * so the initial prompts still go through Eklas (UsagiAutoX). */
   function resolveEklasToken(input, init) {
     if (_poolToken) return _poolToken;
+    /* Selected pool account, token not synced yet: wait, never use the main token. */
+    if (_poolSelected) return null;
     var b = extractAuthBearer(input, init);
     if (b) return b;
     return getUserToken() || _userBearer || null;

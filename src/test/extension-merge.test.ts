@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 const root = resolve("extension");
 const read = (name: string) => readFileSync(resolve(root, name), "utf8");
 const baseline = JSON.parse(readFileSync("scripts/extension-baseline.json", "utf8")) as Record<string, string>;
-const changed = new Set(["manifest.json", "index.html", "scripts/content/foxgen_prompt_file.js", "scripts/content/zokys-chat-send.js", "scripts/content/zokys-pool-fetch-patch.js", "scripts/content/trivis-vx-bar.js", "scripts/content/trivis-gate.js", "scripts/content/zokys-pool-bridge.js", "scripts/k9m2vx.js"]);
+const changed = new Set(["manifest.json", "index.html", "scripts/content/foxgen_prompt_file.js", "scripts/content/zokys-chat-send.js", "scripts/content/zokys-pool-fetch-patch.js", "scripts/content/trivis-vx-bar.js", "scripts/content/trivis-gate.js", "scripts/content/zokys-pool-bridge.js", "scripts/content/zokys-switch-login.js", "scripts/k9m2vx.js"]);
 const context: Record<string, any> = {};
 runInNewContext(read("scripts/shared/dual-mode-core.js"), context);
 const core = context["LXDualMode"];
@@ -39,6 +39,18 @@ describe("Stable extension merge", () => {
     expect(q.nextResetAt).toBe(Date.parse("2026-12-05T05:05:00Z"));
     const r = core.normalizeQuota({ limit: 2, remaining: 0, active_switches: [{ used_at: "2026-12-04T06:00:00Z" }, { used_at: "2026-12-04T05:00:00Z" }] });
     expect(r.resets).toEqual([Date.parse("2026-12-05T05:05:00Z"), Date.parse("2026-12-05T06:05:00Z")]);
+  });
+  it("ships no hardcoded pool password in any extension script", () => {
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(resolve(dir, e.name)) : [resolve(dir, e.name)]);
+    for (const file of walk(root).filter(f => /\.(js|json|html)$/.test(f))) {
+      expect(readFileSync(file, "utf8"), file).not.toContain("Abdulmani15");
+    }
+  });
+  it("defaults to Build mode so prompts route through Eklas unless Chat is chosen", () => {
+    expect(core.DEFAULT_MODE).toBe("build");
+    expect(core.normalizeMode(undefined)).toBe("build");
+    expect(core.normalizeMode("anything")).toBe("build");
+    expect(core.normalizeMode("chat")).toBe("chat");
   });
   it("uses buildit as the one-click build command", () => {
     expect(core.BUILD_COMMAND).toBe("buildit");

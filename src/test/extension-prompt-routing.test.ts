@@ -130,3 +130,22 @@ describe("Background prompt dispatch", () => {
     expect(f.response["ok"]).toBe(true);
   });
 });
+describe("Selected pool account never falls back to the main token", () => {
+  function resolver(state: { pool: string | null; selected: boolean }) {
+    const scope: Record<string, any> = {
+      _poolToken: state.pool, _poolSelected: state.selected, _userBearer: "main-fixture-bearer",
+      extractAuthBearer: () => "main-fixture-bearer", getUserToken: () => "main-fixture-user",
+    };
+    runInNewContext(section(patch, "  function resolveEklasToken(", "  /* Poll for a token"), scope);
+    return scope["resolveEklasToken"] as (i?: unknown, n?: unknown) => string | null;
+  }
+  it("returns the pool token when one is synced", () => {
+    expect(resolver({ pool: "pool-fixture-token", selected: true })()).toBe("pool-fixture-token");
+  });
+  it("waits instead of using the main token while a selected pool token is unsynced", () => {
+    expect(resolver({ pool: null, selected: true })()).toBeNull();
+  });
+  it("uses the signed-in token only when no pool account is selected", () => {
+    expect(resolver({ pool: null, selected: false })()).toBe("main-fixture-bearer");
+  });
+});
