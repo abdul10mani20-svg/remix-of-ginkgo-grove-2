@@ -15,7 +15,7 @@ describe("Eklas session and prompt identity", () => {
     let active = "";
     const calls: { endpoint: string; account: string; body: Record<string, unknown> }[] = [];
     const scope: Record<string, any> = {
-      _relayQueue: Promise.resolve(), _poolToken: null, _poolSelected: false,
+      _relayQueue: Promise.resolve(), _poolToken: null,
       _sessionSyncedProject: null, _sessionSyncedTokenHash: null,
       _sessionSyncing: false, _sessionSyncPromise: null,
       EKLAS_BASE: "https://fixture.invalid", EKLAS_LICENSE_KEY: "fixture-api-key",
@@ -33,7 +33,7 @@ describe("Eklas session and prompt identity", () => {
     };
     runInNewContext(section(patch, "  function ensureSession(", "  /* ── dispatch via eklas") + section(patch, "  function tokenIdentity(", "  /* ── get pool token"), scope);
     const send = (text: string, fields: Record<string, unknown> = {}) => scope["relayWithSession"]("fixture-project", selected, text, fields);
-    return { scope, calls, send, select: (token: string) => { selected = token; scope["_poolToken"] = token; scope["_poolSelected"] = true; } };
+    return { scope, calls, send, select: (token: string) => { selected = token; } };
   }
   it("keeps each session handshake paired with its prompt during concurrent sends", async () => {
     const f = fixture();
@@ -80,37 +80,6 @@ describe("Eklas session and prompt identity", () => {
     expect(chats[0]?.account).toBe("main-fixture-token");
     expect(chats[1]?.account).toBe("pool-fixture-token");
     expect(chats[1]?.body["message"]).toBe("After switch");
-  });
-  it("preserves authentic Visual Edit details after switching with the selected account", async () => {
-    const f = fixture();
-    f.select("pool-fixture-token");
-    const fields = { intent: "visual_edit", view: "preview", thread_id: "actual-thread", selected_elements: [{ selector: "[data-card='pricing']", component_name: "src/routes/pricing.tsx", tag_name: "section", inner_text: "Actual selected card" }], files: [{ name: "prompt.in.txt" }] };
-    await f.send("Change the selected card", fields);
-    expect(f.calls.at(-1)?.body).toMatchObject({ ...fields, message: "Change the selected card" });
-    expect(f.calls.at(-1)?.account).toBe("pool-fixture-token");
-    expect(fields.intent).toBe("visual_edit");
-  });
-  it("keeps pre-switch intent unchanged even when an incoming request says Visual Edit", async () => {
-    const f = fixture();
-    await f.send("Pre-switch prompt", { intent: "visual_edit" });
-    expect(f.calls.at(-1)?.body["intent"]).toBe("edit");
-    expect(f.calls.at(-1)?.account).toBe("main-fixture-token");
-  });
-  it("does not invent selected elements, preview or thread metadata for switched Visual Edit", async () => {
-    const f = fixture();
-    f.select("pool-fixture-token");
-    await f.send("Original Visual Edit request", { intent: "visual_edit" });
-    expect(f.calls.at(-1)?.body["intent"]).toBe("visual_edit");
-    for (const key of ["selected_elements", "view", "thread_id"]) expect(f.calls.at(-1)?.body).not.toHaveProperty(key);
-  });
-  it("requires both selected state and a pool token to preserve the Visual Edit intent", async () => {
-    for (const state of [{ token: null, selected: true }, { token: "pool-fixture-token", selected: false }]) {
-      const f = fixture();
-      f.scope["_poolToken"] = state.token;
-      f.scope["_poolSelected"] = state.selected;
-      await f.send("Incomplete switched state", { intent: "visual_edit" });
-      expect(f.calls.at(-1)?.body["intent"]).toBe("edit");
-    }
   });
 });
 

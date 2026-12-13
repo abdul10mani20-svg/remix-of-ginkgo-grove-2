@@ -58,7 +58,7 @@ function Index() {
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 pb-16 pt-12 md:px-10 md:pt-20">
-        <div className="mb-7 flex items-center gap-2 text-sm font-medium text-primary"><PackageCheck className="size-4" /> Merged edition · 6.38.43</div>
+        <div className="mb-7 flex items-center gap-2 text-sm font-medium text-primary"><PackageCheck className="size-4" /> Merged edition · 6.38.42</div>
         <h1 className="text-4xl font-semibold leading-tight md:text-5xl">LovableXPro</h1>
         <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">Your stable extension. Only the additions we agreed on.</p>
 
@@ -100,7 +100,6 @@ function Index() {
             <div className="mt-7 flex items-start gap-3 border-t border-border pt-5 text-sm leading-relaxed text-muted-foreground"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" /><p>Original services preserved. No background pool-service or relay-client overhaul.</p></div>
             <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Protection discourages copying; it cannot hide client-side keys completely. Both editions are public downloads.</p>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Main-account return needs a backup captured before switching with this version. Signed-in switching and account return still need confirmation in your browser.</p>
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">After switching, original Visual Edit request details are preserved. Automatic Visual Edit activation for ordinary prompts is not included; live Eklas execution remains unverified.</p>
           </section>
         </div>
         <footer className="mt-14 flex items-center justify-between gap-4 border-t border-border pt-5 text-xs text-muted-foreground">

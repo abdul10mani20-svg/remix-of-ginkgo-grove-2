@@ -1,9 +1,4 @@
 # Extension merge
-## Post-switch Visual Edit request preservation (6.38.43)
-- [x] Stop overwriting authentic incoming Visual Edit intent for an active selected pool session; retain original selection metadata and pre-switch behavior.
-- [ ] Run regressions, both packaged installed-extension suites and website downloads.
-- [ ] Automatic Visual Edit activation for ordinary prompts and real Eklas execution require the actual server dispatch contract and an authorized live session; LASTZONE's client archive does not supply that contract.
-
 ## Preservation verification (6.38.42)
 - [x] Confirm password defaults removed, Build default and strict pool-token selection retained; save unchanged pre-switch requirements.
 - [x] Lock verified session/chat routing and prohibit guessed visual-edit transformations in preservation rules and regression tests.
