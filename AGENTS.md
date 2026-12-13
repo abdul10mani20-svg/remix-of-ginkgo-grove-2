@@ -54,5 +54,6 @@ use the editor.
 - Keep the complete Worker under `worker/`, outside app/extension bundles; preserve FoxGEN v4 Firebase and exact PUT invite flow, serialize allocation/consumption in one Durable Object, keep account credentials in Cloudflare secrets, and never retry uncertain consumption because the authority has no consume idempotency key.
 - Preserve existing pre-switch Eklas routing and file conversion; post-switch enhancements must not replace the established pre-switch pipeline.
 - Do not synthesize visual-edit intent, selected elements or source paths without a verified Eklas/server dispatch contract; labels and synthetic HTTP acceptance do not prove Build-agent execution.
+- Preserve authentic incoming Visual Edit intent only with a selected pool token; forward original element metadata unchanged rather than fabricating an activation contract.
 - Keep pool password defaults empty and retain the no-hardcoded-password regression; missing credentials must not be invented.
 - Exercise both packaged editions with the complete extension regression suites before release; fixture success is not evidence of live allowance or project execution.

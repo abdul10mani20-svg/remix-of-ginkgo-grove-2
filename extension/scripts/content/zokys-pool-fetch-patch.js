@@ -793,6 +793,11 @@
       licenseKey: EKLAS_LICENSE_KEY,
       intent:     "edit"
     });
+    /* Preserve a real Lovable Visual Edit request only for the selected pool
+       session. Do not manufacture element metadata or a source-file path. */
+    if (_poolSelected && _poolToken && patchedBody.intent === "visual_edit") {
+      body.intent = patchedBody.intent;
+    }
     stripErrorFields(body);
     if (isErrorTemplate(body.message)) body.message = unwrapErrorTemplate(body.message);
     /* Last line of defence: Eklas never receives a placeholder or a wrapper. */
