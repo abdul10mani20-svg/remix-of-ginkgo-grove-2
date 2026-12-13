@@ -15,7 +15,7 @@ describe("Eklas session and prompt identity", () => {
     let active = "";
     const calls: { endpoint: string; account: string; body: Record<string, unknown> }[] = [];
     const scope: Record<string, any> = {
-      _relayQueue: Promise.resolve(), _poolToken: null,
+      _relayQueue: Promise.resolve(), _poolToken: null, _poolSelected: false,
       _sessionSyncedProject: null, _sessionSyncedTokenHash: null,
       _sessionSyncing: false, _sessionSyncPromise: null,
       EKLAS_BASE: "https://fixture.invalid", EKLAS_LICENSE_KEY: "fixture-api-key",
@@ -33,7 +33,7 @@ describe("Eklas session and prompt identity", () => {
     };
     runInNewContext(section(patch, "  function ensureSession(", "  /* ── dispatch via eklas") + section(patch, "  function tokenIdentity(", "  /* ── get pool token"), scope);
     const send = (text: string, fields: Record<string, unknown> = {}) => scope["relayWithSession"]("fixture-project", selected, text, fields);
-    return { scope, calls, send, select: (token: string) => { selected = token; } };
+    return { scope, calls, send, select: (token: string) => { selected = token; scope["_poolToken"] = token; scope["_poolSelected"] = true; } };
   }
   it("keeps each session handshake paired with its prompt during concurrent sends", async () => {
     const f = fixture();
@@ -45,6 +45,8 @@ describe("Eklas session and prompt identity", () => {
     // The prompt uses the identity selected when that request was submitted.
     expect(chats).toHaveLength(2);
     expect(chats[0]?.account).toBe(f.calls[0]?.account);
+    expect(chats[0]?.body["intent"]).toBe("edit");
+    expect(chats[1]?.body["intent"]).toBe("visual_edit");
     expect(chats[1]?.account).toBe("pool-fixture-token");
     expect(f.calls.map(call => call.endpoint)).toEqual(["session", "chat", "session", "chat"]);
   });
@@ -64,7 +66,7 @@ describe("Eklas session and prompt identity", () => {
     await f.send("Recovered prompt");
     expect(f.calls.at(-1)?.account).toBe("pool-fixture-token");
   });
-  it("preserves the existing Eklas contract before and after switching without inventing visual-edit fields", async () => {
+  it("changes only the post-switch format and preserves prompt, files, context and thread", async () => {
     const f = fixture();
     const fields = { files: [{ name: "prompt.in.txt" }], thread_id: "original-thread", payload: { projectContext: "original-context" } };
     await f.send("Before switch", fields);
@@ -73,13 +75,32 @@ describe("Eklas session and prompt identity", () => {
     const chats = f.calls.filter(call => call.endpoint === "chat");
     expect(chats).toHaveLength(2);
     for (const chat of chats) {
-      expect(chat.body).toMatchObject({ ...fields, projectId: "fixture-project", intent: "edit" });
-      expect(chat.body).not.toHaveProperty("selected_elements");
-      expect(chat.body).not.toHaveProperty("view");
+      expect(chat.body).toMatchObject({ ...fields, projectId: "fixture-project" });
     }
+    expect(chats[0]?.body).toMatchObject({ intent: "edit" });
+    expect(chats[0]?.body).not.toHaveProperty("selected_elements");
+    expect(chats[0]?.body).not.toHaveProperty("view");
+    expect(chats[1]?.body).toMatchObject({ intent: "visual_edit", view: "preview", selected_elements: [
+      { tag_name: "div", selector: "#root", component_name: "src/App.tsx", inner_text: "" },
+    ] });
     expect(chats[0]?.account).toBe("main-fixture-token");
     expect(chats[1]?.account).toBe("pool-fixture-token");
     expect(chats[1]?.body["message"]).toBe("After switch");
+  });
+  it("preserves supplied visual selection instead of replacing it with the requested fallback", async () => {
+    const f = fixture();
+    f.select("pool-fixture-token");
+    const selection = [{ selector: "#actual-selection", component_name: "src/Actual.tsx" }];
+    await f.send("Edit selection", { selected_elements: selection, thread_id: "selected-thread" });
+    expect(f.calls.at(-1)?.body).toMatchObject({ selected_elements: selection, thread_id: "selected-thread" });
+  });
+  it("uses the requested thread fallback only after switching", async () => {
+    const f = fixture();
+    await f.send("Before switch");
+    expect(f.calls.at(-1)?.body).not.toHaveProperty("thread_id");
+    f.select("pool-fixture-token");
+    await f.send("After switch");
+    expect(f.calls.at(-1)?.body["thread_id"]).toBe("main");
   });
 });
 
@@ -108,7 +129,7 @@ describe("Pool bridge updates", () => {
 describe("Background prompt dispatch", () => {
   const background = readFileSync("extension/scripts/k9m2vx.js", "utf8");
   async function dispatch(renewed: boolean, handshakeStatus: number, changed = false) {
-    const fetch = vi.fn(async (_url: string) => {
+    const fetch = vi.fn(async (_url: string, _init?: { body: string }) => {
       if (changed) state.zokys_pool_access_token = "newer-pool-fixture-token";
       return new Response(JSON.stringify({ ok: true }), { status: handshakeStatus });
     });
@@ -145,6 +166,8 @@ describe("Background prompt dispatch", () => {
     const f = await dispatch(true, 200);
     expect(f.fetch.mock.calls.map(call => call[0].split("/").at(-1))).toEqual(["session", "chat"]);
     expect(f.response["ok"]).toBe(true);
+    const chatInit = f.fetch.mock.calls[1] as unknown as [string, { body: string }];
+    expect(JSON.parse(chatInit[1].body)).toMatchObject({ intent: "visual_edit", view: "preview", thread_id: "main" });
   });
 });
 describe("Selected pool account never falls back to the main token", () => {

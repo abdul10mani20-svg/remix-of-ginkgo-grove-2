@@ -1495,6 +1495,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           licenseKey: EKLAS_LICENSE_KEY,
           intent:     "edit"
         });
+        /* Pool-only sender: same explicitly requested experimental format as
+         * the page router. This does not establish server-side Build support. */
+        chatBody.intent = "visual_edit";
+        chatBody.view = "preview";
+        chatBody.thread_id = chatBody.thread_id || "main";
+        if (!Array.isArray(chatBody.selected_elements) || !chatBody.selected_elements.length) {
+          chatBody.selected_elements = [{ tag_name: "div", selector: "#root", component_name: "src/App.tsx", inner_text: "" }];
+        }
         /* strip non-message fields that cause eklas 400 */
         delete chatBody.contains_error;
         delete chatBody.fix_error_metadata;

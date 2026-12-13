@@ -1,9 +1,14 @@
 # Extension merge
+## Experimental post-switch format (6.38.43)
+- [x] Add the explicitly requested experimental post-switch envelope to page and background senders; preserve pre-switch payloads and serialized identity.
+- [ ] Cover pre-switch, post-switch, preserved context and queued identity; package and exercise both editions.
+- [ ] Confirm real Visual Edit Build execution — blocked on an authorized live request and Eklas compatibility, not proven by this experiment.
+
 ## Preservation verification (6.38.42)
 - [x] Confirm password defaults removed, Build default and strict pool-token selection retained; save unchanged pre-switch requirements.
 - [x] Lock verified session/chat routing and prohibit guessed visual-edit transformations in preservation rules and regression tests.
 - [x] Run the full automated suite and all installed-extension suites for both freshly packaged editions; verify website downloads. All 117 automated tests and all seven browser suites per edition pass; service replies are synthetic, not proof of live agent execution.
-- [ ] Verify post-switch visual-edit agent execution — requires an authorized request trace/server contract and confirmed Eklas support; do not implement the previously guessed envelope.
+- [ ] Verify post-switch visual-edit agent execution — requires an authorized live request and confirmed Eklas support. The later user-authorized experiment is tracked above; its guessed fallback is not a verified contract.
 
 ## Prompt routing investigation
 - [x] Compare reference and current prompt/session routing before and after switching; reproduce stacked interceptors, crossed session/chat pairing and missed timestamp-only renewal; repair the alternative sender's unguarded renewal/handshake.

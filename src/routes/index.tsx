@@ -58,13 +58,13 @@ function Index() {
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 pb-16 pt-12 md:px-10 md:pt-20">
-        <div className="mb-7 flex items-center gap-2 text-sm font-medium text-primary"><PackageCheck className="size-4" /> Merged edition · 6.38.42</div>
+        <div className="mb-7 flex items-center gap-2 text-sm font-medium text-primary"><PackageCheck className="size-4" /> Experimental edition · 6.38.43</div>
         <h1 className="text-4xl font-semibold leading-tight md:text-5xl">LovableXPro</h1>
-        <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">Your stable extension. Only the additions we agreed on.</p>
+        <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">Your preserved extension with the requested experimental post-switch Visual Edit format.</p>
 
         <section aria-label="Extension downloads" className="mt-10 grid gap-8 border-y border-border py-7 md:grid-cols-2">
           {[
-            { name: "Protected Build", filename: "LovableXPro-protected.zip", detail: "Production edition · Obfuscated source", icon: ShieldCheck },
+            { name: "Protected Build", filename: "LovableXPro-protected.zip", detail: "Experimental edition · Obfuscated source", icon: ShieldCheck },
             { name: "Developer Build", filename: "LovableXPro-merged.zip", detail: "Readable source · Same functionality", icon: FileArchive },
           ].map((build) => <div key={build.filename} className="flex min-w-0 flex-col items-start gap-4">
             <div className="flex items-center gap-3 text-primary"><build.icon className="size-6 shrink-0" /><h2 className="text-lg font-semibold text-foreground">{build.name}</h2></div>
@@ -99,7 +99,7 @@ function Index() {
             </ul>
             <div className="mt-7 flex items-start gap-3 border-t border-border pt-5 text-sm leading-relaxed text-muted-foreground"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" /><p>Original services preserved. No background pool-service or relay-client overhaul.</p></div>
             <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Protection discourages copying; it cannot hide client-side keys completely. Both editions are public downloads.</p>
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Main-account return needs a backup captured before switching with this version. Signed-in switching and account return still need confirmation in your browser.</p>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Visual Edit formatting is experimental. Live Build activation through Eklas is not yet verified. Main-account return requires a backup captured before switching.</p>
           </section>
         </div>
         <footer className="mt-14 flex items-center justify-between gap-4 border-t border-border pt-5 text-xs text-muted-foreground">

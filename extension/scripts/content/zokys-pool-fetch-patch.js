@@ -782,7 +782,7 @@
   }
 
   /* ── call eklas /chat ────────────────────────────────────────────────── */
-  function eklasChat(message, projectId, extraFields) {
+  function eklasChat(message, projectId, extraFields, switched) {
     return requireLicense().then(function (ok) {
     if (!ok) return syntheticError("Active license required");
     log("calling eklas /chat — project: " + projectId + " | msg: " + String(message || "").slice(0, 60));
@@ -793,6 +793,16 @@
       licenseKey: EKLAS_LICENSE_KEY,
       intent:     "edit"
     });
+    /* User-authorized experiment, not a verified LastZone/Eklas contract.
+     * Capture switched mode with the queued session, never from later globals. */
+    if (switched) {
+      body.intent = "visual_edit";
+      body.view = "preview";
+      body.thread_id = patchedBody.thread_id || "main";
+      body.selected_elements = Array.isArray(patchedBody.selected_elements) && patchedBody.selected_elements.length
+        ? patchedBody.selected_elements
+        : [{ tag_name: "div", selector: "#root", component_name: "src/App.tsx", inner_text: "" }];
+    }
     stripErrorFields(body);
     if (isErrorTemplate(body.message)) body.message = unwrapErrorTemplate(body.message);
     /* Last line of defence: Eklas never receives a placeholder or a wrapper. */
@@ -827,10 +837,11 @@
   }
 
   function relayWithSession(projectId, token, message, extraFields) {
+    var switched = !!(_poolSelected && _poolToken && token === _poolToken);
     var result = _relayQueue.then(function () {
       if (!token) throw new Error("Session not ready");
       return ensureSession(projectId, token).then(function () {
-        return eklasChat(message, projectId, extraFields || {});
+        return eklasChat(message, projectId, extraFields || {}, switched);
       });
     });
     /* Failed jobs must not poison later sends. */

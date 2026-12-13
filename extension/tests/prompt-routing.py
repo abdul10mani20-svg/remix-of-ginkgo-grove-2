@@ -3,7 +3,7 @@ import asyncio
 import os
 import tempfile
 from pathlib import Path
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 SOURCE = Path(os.environ.get("LXP_EXTENSION_DIR", Path(__file__).resolve().parents[1]))
 OUT = Path("/tmp/browser/prompt-routing")
@@ -38,6 +38,7 @@ async def main():
  async with async_playwright() as p:
   context = await p.chromium.launch_persistent_context(
    tempfile.mkdtemp(prefix=SOURCE.name+'-',dir=OUT),headless=True,
+   viewport={'width':1280,'height':1800},
    args=[f'--disable-extensions-except={SOURCE}',f'--load-extension={SOURCE}'])
   worker=context.service_workers[0] if context.service_workers else await context.wait_for_event('serviceworker')
   await worker.evaluate("""async()=>{
@@ -58,6 +59,8 @@ async def main():
    endpoint=route.request.url.rsplit('/',1)[-1];body=route.request.post_data_json
    if endpoint=='session': session['token']=body['token']
    traffic.append({'endpoint':endpoint,'body':body,'account':session['token']})
+   if endpoint=='chat' and body.get('message')=='WebSocket selected-account fixture':
+    await route.request.frame.evaluate('window.__lxpVisualFixtureChatCount=1')
    await route.fulfill(json={'ok':True})
   async def native_route(route):
    native.append(route.request.url);await route.fulfill(json={'ok':True})
@@ -77,18 +80,19 @@ async def main():
   await page.evaluate("window.__LX_ACTIVE_MODE__='build';window.fixtureInitialFetch=window.fetch")
   async def send(text,account):
    await page.wait_for_function('!window.__lxpSendInProgress')
+   await page.get_by_label('Send result',exact=True).evaluate("el=>el.textContent=''")
    before=len([r for r in traffic if r['endpoint']=='chat'])
    await page.get_by_role('textbox',name='Project prompt',exact=True).fill(text)
    await page.get_by_role('button',name='Send message',exact=True).click()
    try:
-    await page.wait_for_function('sendResults.length>0 && sendResults.at(-1)===202',timeout=15000)
+    await expect(page.get_by_label('Send result',exact=True)).to_have_text('202')
    except Exception:
+    print(await page.locator('body').aria_snapshot())
     print('fixture failure state',await page.evaluate('({statuses:sendResults,composer:document.querySelector("textarea").value})'))
     print('fixture renewal count',await worker.evaluate('fixtureRefreshes'))
     print('routing diagnostics',diagnostics[-12:])
     await page.screenshot(path=str(OUT/(SOURCE.name+'-failure.png')))
     raise
-   await page.wait_for_timeout(300)
    chats=[r for r in traffic if r['endpoint']=='chat']
    assert len(chats)==before+1,(len(chats),before)
    last=chats[-1]
@@ -96,6 +100,13 @@ async def main():
    assert last['body']['messages'][-1]['content']==text
    assert last['account']==account,(last['account'],account)
    assert last['body']['projectId']==PROJECT
+   if account==main_token:
+    assert last['body']['intent']=='edit'
+    assert 'selected_elements' not in last['body'] and 'view' not in last['body']
+   else:
+    assert last['body']['intent']=='visual_edit' and last['body']['view']=='preview'
+    assert last['body']['thread_id']=='main'
+    assert last['body']['selected_elements']==[{'tag_name':'div','selector':'#root','component_name':'src/App.tsx','inner_text':''}]
    assert not native,native
    await page.evaluate('sendResults=[]')
   main_token=await page.evaluate('fixtureMainToken')
@@ -104,10 +115,8 @@ async def main():
    await page.get_by_title('License',exact=True).click()
    await page.get_by_role('button',name='Account Switch',exact=True).click()
    await page.locator('#zokys-switch-go').click()
-   for _ in range(100):
-    if await worker.evaluate('fixtureAccepts')>=n:break
-    await page.wait_for_timeout(200)
-   await page.wait_for_function('!document.querySelector("#zokys-switch-shield")')
+   await worker.evaluate("""n=>new Promise((resolve,reject)=>{const end=Date.now()+15000;function check(){if(fixtureAccepts>=n)return resolve();if(Date.now()>end)return reject(new Error('Invite did not complete'));setTimeout(check,50)}check()})""",n)
+   await expect(page.locator('#zokys-switch-shield')).to_have_count(0)
    assert await worker.evaluate('fixtureAccepts')==n
    await send(f'After switch {n}: route exactly once as the selected pool account.',f'pool-fixture-{n}')
    assert await page.evaluate('window.fetch===fixtureInitialFetch'),'Switch stacked another fetch interceptor'
@@ -117,16 +126,14 @@ async def main():
   await send('After reload: keep the second selected account.', 'pool-fixture-2')
   # An old timestamp clears the page cache; renewal may legitimately return the same token.
   await worker.evaluate('chrome.storage.local.set({zokys_pool_token_at:Date.now()-56*60000})')
-  await page.wait_for_timeout(200)
   await send('Same-token renewal must restore pool routing, not use the main account.','pool-fixture-2')
   assert await worker.evaluate('fixtureRefreshes')==1
   before=len([r for r in traffic if r['endpoint']=='chat'])
   await page.evaluate("WebSocket.prototype.send.call({},JSON.stringify({type:'chat',message:'WebSocket selected-account fixture'}))")
-  for _ in range(50):
-   if len([r for r in traffic if r['endpoint']=='chat'])>before:break
-   await page.wait_for_timeout(100)
+  await page.wait_for_function("window.__lxpVisualFixtureChatCount > 0")
   assert traffic[-1]['endpoint']=='chat' and traffic[-1]['account']=='pool-fixture-2'
   assert traffic[-1]['body']['message']=='WebSocket selected-account fixture'
+  assert traffic[-1]['body']['intent']=='visual_edit'
   # A failed renewal blocks sending and keeps the stored selected account.
   before=len(traffic)
   await worker.evaluate('fixtureRefreshRejected=true;chrome.storage.local.set({zokys_pool_token_at:Date.now()-56*60000})')
@@ -140,9 +147,6 @@ async def main():
    await page.get_by_role('button',name='Back to your main account',exact=False).click()
   await page.wait_for_function('window.LXLicense && window.__lovablexproPromptFileEngine__ && !document.querySelector("#zokys-switch-modal")')
   await page.evaluate("window.__LX_ACTIVE_MODE__='build'")
-  for _ in range(50):
-   if not await worker.evaluate("(async()=>(await chrome.storage.local.get('zokys_pool_access_token')).zokys_pool_access_token)()") :break
-   await page.wait_for_timeout(100)
   assert not await worker.evaluate("(async()=>(await chrome.storage.local.get('zokys_pool_access_token')).zokys_pool_access_token)()")
   await send('After returning to main: restore original prompt identity.',main_token)
   await page.locator('h1').screenshot(path=str(OUT/(SOURCE.name+'-prompt-flow.png')))
