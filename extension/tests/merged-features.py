@@ -2,7 +2,7 @@
 import asyncio
 import os
 from pathlib import Path
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 ROOT = Path(os.environ.get("LXP_EXTENSION_DIR", Path(__file__).resolve().parents[1]))
 PROJECT = "2a9bb4a3-9c04-417d-9083-03ad487bd1d7"
@@ -63,7 +63,9 @@ async def main():
             await script(page, "scripts/shared/dual-mode-core.js")
             await script(page, "scripts/content/foxgen_prompt_file.js")
             await script(page, "scripts/content/dual-mode-controls.js")
-            await page.wait_for_function("document.querySelector('[data-testid=chat-input-mode-selector]').textContent==='chat'")
+            await expect(page.get_by_test_id("chat-input-mode-selector")).to_have_text("Build")
+            await page.get_by_role("button", name="Chat", exact=True).click()
+            await expect(page.get_by_test_id("chat-input-mode-selector")).to_have_text("chat")
             await page.locator("#lx-btn-buildit").click()
             await page.wait_for_function("sends.length===1")
             sent = await page.evaluate("sends[0]")
@@ -71,7 +73,7 @@ async def main():
             assert await page.locator('input[type=file]').evaluate("async el => (await el.files[0].text()).trim()") == "buildit"
             await page.wait_for_function("!window.__lxpSendInProgress")
             await page.get_by_role("button", name="Chat", exact=True).click()
-            await page.wait_for_function("document.querySelector('[data-testid=chat-input-mode-selector]').textContent==='chat'")
+            await expect(page.get_by_test_id("chat-input-mode-selector")).to_have_text("chat")
             await page.get_by_role("textbox", name="Project prompt").fill("Discuss the changes without building.")
             await page.get_by_role("button", name="Send message").click()
             assert await page.evaluate("sends[1].text") == "Discuss the changes without building."

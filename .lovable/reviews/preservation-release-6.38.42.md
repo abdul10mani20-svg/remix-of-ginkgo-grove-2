@@ -26,6 +26,8 @@ The earlier reported Eklas `/session` HTTP 200 was paired with a `/chat` HTTP 40
 
 Installed-extension suite results are recorded in the current roadmap after completion. All such scenarios use synthetic service replies and account records; they do not prove live server execution.
 
+The first installed-suite run stopped in the merged-controls fixture: it still expected the obsolete implicit Chat default. The source defaults to Build as required. The corrected fixture asserts Build, explicitly selects Chat, then checks that buildit selects Build before sending. Its desktop and phone checks pass, together with Master Prompt, attachment, Stop and cancellation checks; no runtime change was needed.
+
 ## Remaining evidence
 
 Before implementing a post-switch visual-edit enhancement, obtain an authorized, redacted successful request trace or server-side dispatch contract from the relevant service, and confirm Eklas supports it. Preserve the pre-switch path. Do not copy private donor service credentials or HMAC material.
