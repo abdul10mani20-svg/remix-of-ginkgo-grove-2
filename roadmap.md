@@ -1,4 +1,10 @@
 # Extension merge
+## Preservation verification (6.38.42)
+- [x] Confirm password defaults removed, Build default and strict pool-token selection retained; save unchanged pre-switch requirements.
+- [x] Lock verified session/chat routing and prohibit guessed visual-edit transformations in preservation rules and regression tests.
+- [ ] Run the full automated suite and all installed-extension suites for both freshly packaged editions; verify website downloads.
+- [ ] Verify post-switch visual-edit agent execution — requires an authorized request trace/server contract and confirmed Eklas support; do not implement the previously guessed envelope.
+
 ## Prompt routing investigation
 - [x] Compare reference and current prompt/session routing before and after switching; reproduce stacked interceptors, crossed session/chat pairing and missed timestamp-only renewal; repair the alternative sender's unguarded renewal/handshake.
 - [x] Verify prompt text, selected-account session handshake, renewal, reload, WebSocket and post-return main identity in both installed 6.38.41 editions; all seven packaged browser suites pass, 111 automated tests pass, both desktop/mobile downloads verified.

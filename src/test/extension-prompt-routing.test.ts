@@ -32,7 +32,7 @@ describe("Eklas session and prompt identity", () => {
       }),
     };
     runInNewContext(section(patch, "  function ensureSession(", "  /* ── dispatch via eklas") + section(patch, "  function tokenIdentity(", "  /* ── get pool token"), scope);
-    const send = (text: string) => scope["relayWithSession"]("fixture-project", selected, text, {});
+    const send = (text: string, fields: Record<string, unknown> = {}) => scope["relayWithSession"]("fixture-project", selected, text, fields);
     return { scope, calls, send, select: (token: string) => { selected = token; } };
   }
   it("keeps each session handshake paired with its prompt during concurrent sends", async () => {
@@ -63,6 +63,23 @@ describe("Eklas session and prompt identity", () => {
     f.select("pool-fixture-token");
     await f.send("Recovered prompt");
     expect(f.calls.at(-1)?.account).toBe("pool-fixture-token");
+  });
+  it("preserves the existing Eklas contract before and after switching without inventing visual-edit fields", async () => {
+    const f = fixture();
+    const fields = { files: [{ name: "prompt.in.txt" }], thread_id: "original-thread", payload: { projectContext: "original-context" } };
+    await f.send("Before switch", fields);
+    f.select("pool-fixture-token");
+    await f.send("After switch", fields);
+    const chats = f.calls.filter(call => call.endpoint === "chat");
+    expect(chats).toHaveLength(2);
+    for (const chat of chats) {
+      expect(chat.body).toMatchObject({ ...fields, projectId: "fixture-project", intent: "edit" });
+      expect(chat.body).not.toHaveProperty("selected_elements");
+      expect(chat.body).not.toHaveProperty("view");
+    }
+    expect(chats[0]?.account).toBe("main-fixture-token");
+    expect(chats[1]?.account).toBe("pool-fixture-token");
+    expect(chats[1]?.body["message"]).toBe("After switch");
   });
 });
 
