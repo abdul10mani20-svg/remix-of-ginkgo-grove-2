@@ -1,7 +1,7 @@
 # Extension merge
 ## Experimental post-switch format (6.38.43)
 - [x] Add the explicitly requested experimental post-switch envelope to page and background senders; preserve pre-switch payloads and serialized identity.
-- [ ] Cover pre-switch, post-switch, preserved context and queued identity; package and exercise both editions.
+- [x] Cover pre-switch, post-switch, preserved context and queued identity; package and exercise both editions. All 119 automated tests, six installed suites per edition, eight invitation-layout fixtures, and desktop/mobile downloads pass.
 - [ ] Confirm real Visual Edit Build execution — blocked on an authorized live request and Eklas compatibility, not proven by this experiment.
 
 ## Preservation verification (6.38.42)
