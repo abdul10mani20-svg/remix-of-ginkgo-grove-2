@@ -144,16 +144,6 @@
   --sidebar-ring: oklch(0.551 0.027 264.364);
 }
 
-.download-theme {
-  --background: oklch(0.19 0.045 25);
-  --foreground: oklch(0.91 0.13 85);
-  --primary: oklch(0.82 0.15 85);
-  --primary-foreground: oklch(0.2 0.045 25);
-  --border: oklch(0.37 0.07 25);
-  --ring: oklch(0.82 0.15 85);
-  color-scheme: dark;
-}
-
 @layer base {
   * {
     border-color: var(--color-border);
