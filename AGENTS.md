@@ -33,6 +33,7 @@ use the editor.
 - Keep extension runtime source under `extension/` and package it with `scripts/package-extension.py`; the web app only distributes the ZIP.
 - Load original background services first through an additive entry; keep security and main-account backup/restore in separate helpers with narrowly scoped switch hooks to preserve original routing.
 - Keep mode guards additive and restricted to explicit Chat selection; the existing Build pipeline remains authoritative.
+- Keep switch-history presentation inside the existing account-switch dialog and read only its local quota/history records; the Worker remains authoritative for switch authorization.
 - Validate baseline hashes in `src/test/extension-merge.test.ts` for files outside the explicit merge allowlist; this prevents accidental donor service transplants.
 - Restrict cancel replay to secure Lovable URLs for the current project; stored page data must not redirect credentials.
 - Keep invite-accept compatibility fixes local to the existing switch handlers; match stored tokens to the invited email and separate visual shield expiry from background completion to preserve the original exchange.
