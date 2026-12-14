@@ -18,8 +18,8 @@ def package(archive, output):
     side = files['sidepanel.js'].decode()
     anchor = "_0x42d934('[TS\\x20Native\\x20Send]\\x20spAttachedFiles:'"
     if side.count(anchor) != 1: raise ValueError('Sender anchor changed')
-    # Existing native body is const: update in place. Preserve the original error wrapper.
-    side = side.replace(anchor, "if(!_0x15b713)Object.assign(_0x5976e0,globalThis.LovableGGPromptExperiment.format(_0x5976e0));" + anchor, 1)
+    # Existing native body is const: update in place using the clean user text.
+    side = side.replace(anchor, "if(!_0x15b713)Object.assign(_0x5976e0,globalThis.LovableGGPromptExperiment.format(_0x5976e0,_0x3397e7));" + anchor, 1)
     # This is the actual private-service send. Include complete metadata as rawBody,
     # but do not claim the server honors it or change its endpoint/auth/license flow.
     needle = "'body':JSON['stringify'](_0x3f8d1f)"
@@ -31,12 +31,12 @@ def package(archive, output):
     html = html.replace('<script src="sidepanel.js"></script>', '<script src="prompt-format.js"></script>\n  <script src="sidepanel.js"></script>')
     files['sidepanel.html'] = html.encode()
     manifest = json.loads(files['manifest.json'])
-    manifest['version'] = '7.6.4'
+    manifest['version'] = '7.6.5'
     manifest['name'] = 'LovableGG Workspace Experiment'
     for group in manifest['web_accessible_resources']:
         if 'sidepanel.js' in group['resources']: group['resources'].append('prompt-format.js')
     files['manifest.json'] = (json.dumps(manifest, indent=2)+'\n').encode()
-    files['EXPERIMENT.txt'] = b'''Experimental workspace directive and root selection. Existing fix_error labels, attachments, license and private-service routing retained. No fabricated build event IDs: only original IDs are preserved. The private server may ignore rawBody. This is not a verified LastZone contract, and full agent execution is unverified. Billing-blocking, credit-field tampering and full request/response logging from the supplied page hook were removed. Unzip and load unpacked via chrome://extensions. Disable other extensions while testing. Developer means readable added helpers; the supplied vendor code remains obfuscated. Protected compacts only added helpers.\n'''
+    files['EXPERIMENT.txt'] = b'''Experimental clean Build requests (intent edit). The exact vendor fake-error wrapper and earlier directive are removed, without altering user code fences. Empty selection avoids fabricated root targets; no error or build-event IDs are invented. Attachments, token discovery, UI labels, license and private-service routing are retained. Explicit Chat/Plan is unchanged. The private server may ignore rawBody or reconstruct its own payload; full agent execution and moderation outcomes are unverified. Billing suppression, credit tampering and full request/response logging remain excluded. Unzip and load unpacked via chrome://extensions; disable other versions while testing. Developer helpers are readable; supplied vendor code remains obfuscated. Protected compacts only added helpers.\n'''
     output.mkdir(parents=True, exist_ok=True)
     for edition in ['developer', 'protected']:
         current = dict(files)
@@ -48,7 +48,7 @@ def package(archive, output):
         else: compact = helper.encode()
         current['pageHook.js'] = helpers.encode()
         current['prompt-format.js'] = compact
-        path = output / f'lovablegg-workspace-experiment-7.6.4-{edition}.zip'
+        path = output / f'lovablegg-workspace-experiment-7.6.5-{edition}.zip'
         with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
             for name, content in sorted(current.items()): z.writestr(name,content)
         print(path)
