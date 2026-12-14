@@ -108,6 +108,10 @@
   --sidebar-ring: oklch(0.704 0.04 256.788);
 }
 
+.download-theme {
+  --background: oklch(0.145 0.004 160);
+}
+
 .dark {
   color-scheme: dark;
   --background: oklch(0.129 0.042 264.695);
