@@ -56,3 +56,8 @@ use the editor.
 - Keep the explicitly authorized experimental visual-edit envelope post-switch only, preserve supplied selection metadata, and capture its mode with the queued token; its requested root fallback is not a verified LastZone contract. Never equate payload tests or HTTP acceptance with live Build execution.
 - Keep pool password defaults empty and retain the no-hardcoded-password regression; missing credentials must not be invented.
 - Exercise both packaged editions with the complete extension regression suites before release; fixture success is not evidence of live allowance or project execution.
+
+## Isolated Lovable GG experiment
+- Keep Lovable GG additions under `experiments/lovablegg/` and package with `scripts/package-lovablegg.py` against the hash-checked uploaded baseline; never merge its runtime into LovableXPro.
+- Preserve existing special-message intent and private-service auth/license flow; carry the experimental root selection in rawBody, keep supplied event IDs only, and never claim the private service honors metadata without live evidence.
+- Exclude billing suppression, credit-field tampering and full request/response logging from Lovable GG packages; normal service authorization remains authoritative.

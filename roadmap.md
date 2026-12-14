@@ -1,4 +1,10 @@
 # Extension merge
+## Isolated Lovable GG experiment (7.6.4)
+- [x] Add workspace directive, root selection and build error type to actual private-service sends; preserve special-message wrapper, attachments, supplied IDs and explicit Plan mode.
+- [x] Exclude billing suppression and credential-bearing request logging; keep LovableXPro and Worker untouched.
+- [x] Exercise both packages and deliver Developer/Protected experiments; 123 tests, both native-request browser fixtures, ZIP integrity and all 28 packaged JavaScript parses pass.
+- [ ] Verify actual tool-running agent execution — requires the user’s licensed Lovable GG service and signed-in project; rawBody support is unconfirmed.
+
 ## Experimental post-switch format (6.38.43)
 - [x] Add the explicitly requested experimental post-switch envelope to page and background senders; preserve pre-switch payloads and serialized identity.
 - [x] Cover pre-switch, post-switch, preserved context and queued identity; package and exercise both editions. All 119 automated tests, six installed suites per edition, eight invitation-layout fixtures, and desktop/mobile downloads pass.

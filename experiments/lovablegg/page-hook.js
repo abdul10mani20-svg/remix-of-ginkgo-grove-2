@@ -1,0 +1,41 @@
+(function () {
+  if (window.__freeLovablePageHookInstalled) return;
+  window.__freeLovablePageHookInstalled = true;
+  const source = 'freelovable-page-hook';
+  let token = null, projectId = null;
+  function project(url) { const match = String(url).match(/projects\/([0-9a-fA-F-]{36})/); return match ? match[1] : null; }
+  function notify(value, url, force) {
+    const next = typeof value === 'string' ? value.replace(/^Bearer\s+/i, '').trim() : null;
+    const id = project(url) || project(location.pathname);
+    const changed = (next && next !== token) || (id && id !== projectId);
+    if (next && next.split('.').length === 3) token = next;
+    if (id) projectId = id;
+    if (changed || force) window.postMessage({ source, type: 'lovableTokenFound', token, projectId, sourceHost: location.hostname }, location.origin);
+  }
+  function allowed(url) {
+    try { const u = new URL(url, location.href); return u.protocol === 'https:' && u.hostname === 'api.lovable.dev' && /\/projects\/[0-9a-f-]{36}\/(chat|messages)\/?$/i.test(u.pathname); } catch (_) { return false; }
+  }
+  const fetch = window.fetch;
+  window.fetch = async function (input, init) {
+    const url = input instanceof Request ? input.url : String(input);
+    const headers = new Headers(init && init.headers || (input instanceof Request ? input.headers : undefined));
+    if (allowed(url)) notify(headers.get('Authorization'), url, false);
+    const method = String(init && init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    if (!allowed(url) || method !== 'POST') return fetch.call(this, input, init);
+    let text = init && init.body;
+    if (text == null && input instanceof Request) text = await input.clone().text();
+    let body;
+    try { body = typeof text === 'string' ? JSON.parse(text) : null; } catch (_) { return fetch.call(this, input, init); }
+    if (!body || !['fix_error', 'visual_edit'].includes(body.intent) || body.chat_only === true) return fetch.call(this, input, init);
+    const formatted = window.LovableGGPromptExperiment.format(body);
+    const options = Object.assign({}, init, { body: JSON.stringify(formatted) });
+    return fetch.call(this, input, options);
+  };
+  const open = XMLHttpRequest.prototype.open;
+  const setHeader = XMLHttpRequest.prototype.setRequestHeader;
+  XMLHttpRequest.prototype.open = function (method, url) { this.__ggUrl = url; return open.apply(this, arguments); };
+  XMLHttpRequest.prototype.setRequestHeader = function (name, value) { if (allowed(this.__ggUrl) && String(name).toLowerCase() === 'authorization') notify(value, this.__ggUrl, false); return setHeader.apply(this, arguments); };
+  window.addEventListener('message', event => {
+    if (event.source === window && event.origin === location.origin && event.data && event.data.source === 'freelovable-content-script' && event.data.type === 'lovableRequestToken') notify(token, location.pathname, true);
+  });
+})();
