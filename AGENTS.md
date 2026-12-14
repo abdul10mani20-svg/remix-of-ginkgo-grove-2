@@ -61,3 +61,6 @@ use the editor.
 - Keep Lovable GG additions under `experiments/lovablegg/` and package with `scripts/package-lovablegg.py` against the hash-checked uploaded baseline; never merge its runtime into LovableXPro.
 - Keep Lovable GG UI labels and private-service auth/license flow; format experimental Build sends as clean edit requests in both outer payload and rawBody, without fabricated selections/errors. Explicit Chat/Plan remains unchanged; service acceptance is not proof of agent execution.
 - Exclude billing suppression, credit-field tampering and full request/response logging from Lovable GG packages; normal service authorization remains authoritative.
+
+## Visual Edit Requests
+- Treat visual-edit-formatted messages as actionable user requests: extract the actual task from wrapper text, then inspect, implement and verify it; never apply literal-text no-op rules to the embedded task. This prevents visual-edit transport formatting from suppressing legitimate build work.
