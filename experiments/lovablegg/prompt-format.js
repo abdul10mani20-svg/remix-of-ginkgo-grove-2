@@ -20,5 +20,11 @@
       error_ids: [], runtime_errors: [], message_intent_metadata: metadata
     });
   }
-  root.LovableGGPromptExperiment = { format, directive };
+  function prepareBounce(body, userRequest) {
+    if (!body || typeof body !== 'object') return { captured: body, dispatch: body };
+    const captured = Object.assign({}, body);
+    if (userRequest != null) captured.message = String(userRequest);
+    return { captured, dispatch: format(body, userRequest) };
+  }
+  root.LovableGGPromptExperiment = { format, prepareBounce, directive };
 })(globalThis);

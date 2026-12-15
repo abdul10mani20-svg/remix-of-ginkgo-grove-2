@@ -5,6 +5,7 @@ import { parse } from 'acorn';
 import { beforeAll, describe, expect, it } from 'vitest';
 const source = readFileSync('experiments/lovablegg/prompt-format.js', 'utf8');
 const uploadSource = readFileSync('experiments/lovablegg/native-upload.js', 'utf8');
+const pageHookSource = readFileSync('experiments/lovablegg/page-hook.js', 'utf8');
 function fixture() {
   const scope: Record<string, any> = {};
   runInNewContext(source, scope);
@@ -122,24 +123,79 @@ describe('Lovable GG authorized workspace experiment', () => {
     const f = fixture();
     expect(f.format({ message: old + '\n\nAdd a page' }).message).toBe(f.directive + '\n\nAdd a page');
   });
+  it('captures the original prompt before preparing one actionable dispatch', () => {
+    const f = fixture();
+    const original = { intent: 'visual_edit', message: 'Add a contact page', files: [{ file_id: 'native-file' }] };
+    const bounce = f.prepareBounce(original);
+    expect(bounce.captured).toEqual(original);
+    expect(bounce.dispatch.message).toBe(f.directive + '\n\nAdd a contact page');
+    expect(bounce.dispatch.intent).toBe('edit');
+    expect(bounce.dispatch.files).toEqual(original.files);
+    expect(original.message).toBe('Add a contact page');
+  });
+  it('normalizes native Build requests once while preserving Lovable-uploaded file references', async () => {
+    const calls: Array<{ url: string; init: any }> = [];
+    const windowScope: Record<string, any> = {
+      __freeLovablePageHookInstalled: false,
+      fetch: async (url: string, init: any) => {
+        calls.push({ url, init });
+        return { status: 202 };
+      },
+      postMessage: () => {},
+      addEventListener: () => {},
+    };
+    function FakeXMLHttpRequest() {}
+    FakeXMLHttpRequest.prototype.open = function () {};
+    FakeXMLHttpRequest.prototype.setRequestHeader = function () {};
+    const scope: Record<string, any> = {
+      window: windowScope,
+      location: { href: 'https://lovable.dev/projects/11111111-1111-1111-1111-111111111111', pathname: '/projects/11111111-1111-1111-1111-111111111111', origin: 'https://lovable.dev', hostname: 'lovable.dev' },
+      URL,
+      Headers,
+      Request,
+      XMLHttpRequest: FakeXMLHttpRequest,
+    };
+    runInNewContext(source, scope);
+    windowScope['LovableGGPromptExperiment'] = scope['LovableGGPromptExperiment'];
+    runInNewContext(pageHookSource, scope);
+    const nativeFiles = [{ file_id: 'native-upload-1', file_name: 'reference.png', file_type: 'image/png', file_url: 'https://storage.googleapis.com/file' }];
+    const nativeBody = { intent: 'edit', message: 'Use this image as a reference', files: nativeFiles, optimisticImageUrls: ['https://storage.googleapis.com/preview'] };
+    await windowScope['fetch']('https://api.lovable.dev/projects/11111111-1111-1111-1111-111111111111/chat', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fixture-token' },
+      body: JSON.stringify(nativeBody),
+    });
+    expect(calls).toHaveLength(1);
+    const dispatched = JSON.parse(calls[0]?.init.body);
+    expect(dispatched.message).toBe(fixture().directive + '\n\nUse this image as a reference');
+    expect(dispatched.intent).toBe('edit');
+    expect(dispatched.files).toEqual(nativeFiles);
+    expect(dispatched.optimisticImageUrls).toEqual(nativeBody.optimisticImageUrls);
+    expect(nativeBody.message).toBe('Use this image as a reference');
+  });
   it('leaves explicit Chat and Plan modes unchanged', () => {
     for (const body of [{ message: 'Explain', chat_only: true }, { message: 'Plan', modoPlano: true }]) expect(fixture().format(body)).toBe(body);
   });
   it('exercises the actual packaged sender in both editions without changing project, token or files', async () => {
     for (const edition of ['developer', 'protected']) {
-      const zip = '/tmp/gg-release/lovablegg-workspace-experiment-7.6.7-' + edition + '.zip';
+      const zip = '/tmp/gg-release/lovablegg-workspace-experiment-7.6.8-' + edition + '.zip';
       const file = (name: string) => execFileSync('python3', ['-c', 'import sys,zipfile;sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))', zip, name], { maxBuffer: 4 * 1024 * 1024 }).toString();
       const panel = file('sidepanel.js');
       const ast = parse(panel, { ecmaVersion: 'latest' });
       const manifest = JSON.parse(file('manifest.json'));
-      expect(manifest.version).toBe('7.6.7');
+      expect(manifest.version).toBe('7.6.8');
       expect(manifest.web_accessible_resources.some((group: any) => group.resources.includes('native-upload.js'))).toBe(true);
       expect(file('sidepanel.html').indexOf('native-upload.js')).toBeLessThan(file('sidepanel.html').indexOf('sidepanel.js'));
       parse(file('native-upload.js'), { ecmaVersion: 'latest' });
       expect(panel).toContain('LovableGGNativeUpload.upload(file)');
+      expect(panel).toContain('prepareBounce(_0x5976e0,_0x3397e7).dispatch');
       expect(panel).toContain("'attachedFiles':_0x52edd5.filter(");
       expect(panel).not.toContain('final\\x20payload:');
       expect(file('content.js')).toContain('lovable_browser_session_id');
+      expect(file('content.js')).not.toContain('OFFICIAL_PROMPT_CAPTURED');
+      expect(file('content.js')).not.toContain('stopImmediatePropagation');
+      expect(file('content.js')).toContain("Keep Lovable's native composer and upload flow untouched.");
+      parse(file('pageHook.js'), { ecmaVersion: 'latest' });
       expect(file('background.js')).not.toContain('console.error("[Background] Resposta não é um JSON válido:", respText)');
       // Existing native send function, not a stand-in for it.
       const declarations = (ast.body[0] as any).expression.callee.body.body;

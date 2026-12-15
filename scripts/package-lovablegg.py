@@ -20,7 +20,7 @@ def package(archive, output):
     anchor = "_0x42d934('[TS\\x20Native\\x20Send]\\x20spAttachedFiles:'"
     if side.count(anchor) != 1: raise ValueError('Sender anchor changed')
     # Existing native body is const: update in place using the clean user text.
-    side = side.replace(anchor, "if(!_0x15b713)Object.assign(_0x5976e0,globalThis.LovableGGPromptExperiment.format(_0x5976e0,_0x3397e7));" + anchor, 1)
+    side = side.replace(anchor, "if(!_0x15b713)Object.assign(_0x5976e0,globalThis.LovableGGPromptExperiment.prepareBounce(_0x5976e0,_0x3397e7).dispatch);" + anchor, 1)
     # Upload every attachment through the current Lovable project; never mint local placeholder IDs.
     side, upload_count = __import__('re').subn(
         r'async function _0x2e0098\([^)]*\)\{.*?\}(?=function _0xb0fc9b)',
@@ -61,18 +61,32 @@ def package(archive, output):
     if content.count(context_anchor) != 1: raise ValueError('Page context storage anchor changed')
     content = content.replace(context_anchor, context_anchor + '\n      ' + context_patch, 1)
     files['content.js'] = content.encode()
-    # This is the actual private-service send. Include complete metadata as rawBody,
-    # but do not claim the server honors it or change its endpoint/auth/license flow.
+    # Keep one private-service dispatch. Capture the user's request locally, then send
+    # one normalized Build request; do not make a speculative second request.
     needle = "'body':JSON['stringify'](_0x3f8d1f)"
     if side.count(needle) != 1: raise ValueError('Proxy sender changed')
-    replacement = "'body':JSON['stringify'](Object.assign({},globalThis.LovableGGPromptExperiment.format(_0x3f8d1f),{rawBody:_0x15b713?_0x5976e0:globalThis.LovableGGPromptExperiment.format(_0x5976e0)}))"
+    replacement = "'body':JSON['stringify'](Object.assign({},globalThis.LovableGGPromptExperiment.prepareBounce(_0x3f8d1f).dispatch,{rawBody:_0x15b713?_0x5976e0:globalThis.LovableGGPromptExperiment.prepareBounce(_0x5976e0).dispatch}))"
     side = side.replace(needle, replacement, 1)
     files['sidepanel.js'] = side.encode()
+
+    # Preserve Lovable's native composer, send key, drag/drop, and attachment handling.
+    content = files['content.js'].decode()
+    native_capture = __import__('re').compile(
+        r'// Ativa a interceptação automaticamente\nsetInterval\(\(\) => \{\n  const chatInput = flFindChatInput\(\);[\s\S]*?\n  flMaybeCreateProject\(\);\n\}, 2000\);'
+    )
+    content, native_capture_count = native_capture.subn(
+        '// Keep Lovable\'s native composer and upload flow untouched.\nsetInterval(() => {\n  flMaybeCreateProject();\n}, 2000);',
+        content,
+        count=1,
+    )
+    if native_capture_count != 1: raise ValueError('Native chat interception changed')
+    if 'OFFICIAL_PROMPT_CAPTURED' in content: raise ValueError('Native chat still has the text-only capture path')
+    files['content.js'] = content.encode()
     html = files['sidepanel.html'].decode()
     html = html.replace('<script src="sidepanel.js"></script>', '<script src="prompt-format.js"></script>\n  <script src="native-upload.js"></script>\n  <script src="sidepanel.js"></script>')
     files['sidepanel.html'] = html.encode()
     manifest = json.loads(files['manifest.json'])
-    manifest['version'] = '7.6.7'
+    manifest['version'] = '7.6.8'
     manifest['name'] = 'LovableGG Workspace Experiment'
     for group in manifest['web_accessible_resources']:
         if 'sidepanel.js' in group['resources']:
@@ -80,7 +94,7 @@ def package(archive, output):
                 if resource not in group['resources']: group['resources'].append(resource)
     files['manifest.json'] = (json.dumps(manifest, indent=2)+'\n').encode()
     files['native-upload.js'] = upload_helper.encode()
-    files['EXPERIMENT.txt'] = b'''Lovable GG 7.6.7: Build sends use a clean edit request, without the fake-error wrapper, fabricated selections, or invented error IDs. Explicit Chat/Plan remains unchanged. Attachments use the active Lovable project session: generate an upload URL, PUT the bytes to the returned Google Cloud Storage URL, request the download URL, then pass file references through the existing private prompt relay. Upload failure stops the send instead of creating a local placeholder. Tokens, file contents, and full private-service responses are not logged. The two-step visual-edit bounce is not enabled: the supplied LastZone archive does not reveal the private service contract, and speculative double sends could duplicate work. The private server may ignore rawBody or rebuild the request; local tests do not prove live agent execution, acceptance, or moderation outcomes. Billing suppression and credit tampering remain excluded. Unzip and load unpacked via chrome://extensions; disable other versions while testing. The uploader helper remains readable because Chrome serializes its page-context function; supplied vendor code remains obfuscated.\n'''
+    files['EXPERIMENT.txt'] = b'''Lovable GG 7.6.8: Build prompts use a two-stage capture-to-execute preparation and one clean edit dispatch; fake-error wrappers, fabricated selections, and invented error IDs are removed. Explicit Chat/Plan remains unchanged. Lovable's native composer, send key, drag/drop, and attachment pipeline remain untouched; completed native file references survive request normalization. The side panel continues using its active-project uploader and sends only completed file references. This is not a two-request LastZone replay: the supplied LastZone archive does not expose its private cancellation/service contract, so one actual dispatch is used to avoid duplicate builds or quota use. Tokens, file contents, and full private-service responses are not logged. The private server may ignore rawBody or rebuild the request; local tests do not prove live agent execution, acceptance, upload acceptance, or moderation outcomes. Billing suppression and credit tampering remain excluded. Unzip and load unpacked via chrome://extensions; disable other versions while testing. The uploader helper remains readable because Chrome serializes its page-context function; supplied vendor code remains obfuscated.\n'''
     output.mkdir(parents=True, exist_ok=True)
     for edition in ['developer', 'protected']:
         current = dict(files)
@@ -93,7 +107,7 @@ def package(archive, output):
         current['pageHook.js'] = helpers.encode()
         current['prompt-format.js'] = compact
         current['native-upload.js'] = upload_helper.encode()
-        path = output / f'lovablegg-workspace-experiment-7.6.7-{edition}.zip'
+        path = output / f'lovablegg-workspace-experiment-7.6.8-{edition}.zip'
         with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
             for name, content in sorted(current.items()): z.writestr(name,content)
         print(path)

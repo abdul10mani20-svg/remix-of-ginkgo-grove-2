@@ -40,9 +40,9 @@
     if (text == null && input instanceof Request) text = await input.clone().text();
     let body;
     try { body = typeof text === 'string' ? JSON.parse(text) : null; } catch (_) { return fetch.call(this, input, init); }
-    if (!body || !['fix_error', 'visual_edit'].includes(body.intent) || body.chat_only === true) return fetch.call(this, input, init);
-    const formatted = window.LovableGGPromptExperiment.format(body);
-    const options = Object.assign({}, init, { body: JSON.stringify(formatted) });
+    if (!body || !['edit', 'fix_error', 'visual_edit'].includes(body.intent) || body.chat_only === true || body.modoPlano === true) return fetch.call(this, input, init);
+    const bounce = window.LovableGGPromptExperiment.prepareBounce(body);
+    const options = Object.assign({}, init, { body: JSON.stringify(bounce.dispatch) });
     return fetch.call(this, input, options);
   };
   const open = XMLHttpRequest.prototype.open;

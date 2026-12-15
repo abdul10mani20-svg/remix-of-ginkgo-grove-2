@@ -1,11 +1,12 @@
 # Extension merge
-## Isolated Lovable GG experiment (7.6.7)
-- [x] Keep the clean single-payload Build request and existing authenticated private-service relay; remove sensitive full-payload console diagnostics.
-- [x] Remove the legacy raw-response-body log without changing its fallback result.
-- [x] Replace fake local attachment IDs with active-project Lovable upload URL → storage PUT → download URL; forward resulting file references in both relay fields and native rawBody.
-- [x] Package Developer and Protected editions; cover successful upload, stale-project rejection, size limit, sender references and archive structure in regressions.
-- [ ] Verify upload acceptance and actual Build execution in the user's signed-in Lovable GG session; local mocks cannot establish private-service behavior.
-- [ ] Add an automated two-step visual-edit bounce only after its successful service request contract is verified and the user confirms the duplicate-send risk.
+## Isolated Lovable GG experiment (7.6.8)
+- [x] Keep the clean Build request and authenticated relay; remove sensitive request/response diagnostics.
+- [x] Keep the native composer and Lovable's own attachment upload intact; preserve its completed file references when normalizing native Build requests.
+- [x] Add capture-to-execute prompt preparation for side-panel and native Build paths, with exactly one real dispatch per action.
+- [x] Keep side-panel uploads bound to the active Lovable project; reject failed or placeholder attachments.
+- [x] Package Developer and Protected editions; test native request normalization, native/side-panel file references, and ZIP contents.
+- [ ] Verify native upload acceptance and actual Build execution in the user's signed-in session; local mocks cannot establish live behavior.
+- [ ] A true separate stop-then-visual-edit replay still needs the private service's cancellation contract; do not guess or issue a second live request.
 
 ## Isolated Lovable GG experiment (7.6.5)
 - [x] Replace the fake error wrapper and heavy directive with natural Build instructions; preserve sender, attachments, auth/license and explicit Chat/Plan.
