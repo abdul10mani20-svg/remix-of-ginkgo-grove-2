@@ -1,4 +1,12 @@
 # Extension merge
+## Isolated Lovable GG experiment (7.6.7)
+- [x] Keep the clean single-payload Build request and existing authenticated private-service relay; remove sensitive full-payload console diagnostics.
+- [x] Remove the legacy raw-response-body log without changing its fallback result.
+- [x] Replace fake local attachment IDs with active-project Lovable upload URL → storage PUT → download URL; forward resulting file references in both relay fields and native rawBody.
+- [x] Package Developer and Protected editions; cover successful upload, stale-project rejection, size limit, sender references and archive structure in regressions.
+- [ ] Verify upload acceptance and actual Build execution in the user's signed-in Lovable GG session; local mocks cannot establish private-service behavior.
+- [ ] Add an automated two-step visual-edit bounce only after its successful service request contract is verified and the user confirms the duplicate-send risk.
+
 ## Isolated Lovable GG experiment (7.6.5)
 - [x] Replace the fake error wrapper and heavy directive with natural Build instructions; preserve sender, attachments, auth/license and explicit Chat/Plan.
 - [x] Use edit intent and clear synthetic selections/errors in outer payload and rawBody; keep UI labels and LovableXPro/Worker untouched.

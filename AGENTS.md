@@ -61,3 +61,4 @@ use the editor.
 - Keep Lovable GG additions under `experiments/lovablegg/` and package with `scripts/package-lovablegg.py` against the hash-checked uploaded baseline; never merge its runtime into LovableXPro.
 - Keep Lovable GG UI labels and private-service auth/license flow; format experimental Build sends as clean edit requests in both outer payload and rawBody, without fabricated selections/errors. Explicit Chat/Plan remains unchanged; service acceptance is not proof of agent execution.
 - Exclude billing suppression, credit-field tampering and full request/response logging from Lovable GG packages; normal service authorization remains authoritative.
+- Keep Lovable GG file uploads bound to the active Lovable project and send only completed file references; never log tokens or file contents.

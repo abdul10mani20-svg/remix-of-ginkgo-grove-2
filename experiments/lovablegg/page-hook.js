@@ -3,14 +3,24 @@
   window.__freeLovablePageHookInstalled = true;
   const source = 'freelovable-page-hook';
   let token = null, projectId = null;
+  let apiContext = {};
   function project(url) { const match = String(url).match(/projects\/([0-9a-fA-F-]{36})/); return match ? match[1] : null; }
-  function notify(value, url, force) {
+  function notify(value, url, force, context) {
     const next = typeof value === 'string' ? value.replace(/^Bearer\s+/i, '').trim() : null;
     const id = project(url) || project(location.pathname);
-    const changed = (next && next !== token) || (id && id !== projectId);
+    let changed = (next && next !== token) || (id && id !== projectId);
+    if (context && typeof context === 'object') {
+      for (const key of ['x-client-git-sha', 'x-browser-session-id', 'x-lov-platform']) {
+        const value = typeof context[key] === 'string' ? context[key] : '';
+        if (value && value.length <= 512 && !/[\r\n]/.test(value) && value !== apiContext[key]) {
+          apiContext[key] = value;
+          changed = true;
+        }
+      }
+    }
     if (next && next.split('.').length === 3) token = next;
     if (id) projectId = id;
-    if (changed || force) window.postMessage({ source, type: 'lovableTokenFound', token, projectId, sourceHost: location.hostname }, location.origin);
+    if (changed || force) window.postMessage({ source, type: 'lovableTokenFound', token, projectId, sourceHost: location.hostname, apiContext }, location.origin);
   }
   function allowed(url) {
     try { const u = new URL(url, location.href); return u.protocol === 'https:' && u.hostname === 'api.lovable.dev' && /\/projects\/[0-9a-f-]{36}\/(chat|messages)\/?$/i.test(u.pathname); } catch (_) { return false; }
@@ -19,7 +29,11 @@
   window.fetch = async function (input, init) {
     const url = input instanceof Request ? input.url : String(input);
     const headers = new Headers(init && init.headers || (input instanceof Request ? input.headers : undefined));
-    if (allowed(url)) notify(headers.get('Authorization'), url, false);
+    if (allowed(url)) notify(headers.get('Authorization'), url, false, {
+      'x-client-git-sha': headers.get('x-client-git-sha') || '',
+      'x-browser-session-id': headers.get('x-browser-session-id') || '',
+      'x-lov-platform': headers.get('x-lov-platform') || ''
+    });
     const method = String(init && init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (!allowed(url) || method !== 'POST') return fetch.call(this, input, init);
     let text = init && init.body;
