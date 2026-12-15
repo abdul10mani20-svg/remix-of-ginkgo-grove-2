@@ -1,4 +1,11 @@
 # Extension merge
+## Isolated Lovable GG experiment (7.6.9)
+- [ ] Send the primary Build request and root-targeted visual-edit follow-up in native chat and the side panel, without automatic retries.
+- [ ] Keep attachments on the primary request, support attachment-only prompts, and leave explicit Chat/Plan as one unchanged send.
+- [ ] Disable the overlay's native-composer interception so Lovable owns the file picker, upload, and send flow.
+- [ ] Package both editions, run regressions and JavaScript parsing, and inspect both ZIPs.
+- [ ] Verify live native upload, first-turn cancellation, follow-up execution, and actual Build behavior in the user's signed-in session.
+
 ## Isolated Lovable GG experiment (7.6.8)
 - [x] Keep the clean Build request and authenticated relay; remove sensitive request/response diagnostics.
 - [x] Keep the native composer and Lovable's own attachment upload intact; preserve its completed file references when normalizing native Build requests.

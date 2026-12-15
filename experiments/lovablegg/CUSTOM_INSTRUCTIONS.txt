@@ -1,0 +1,8 @@
+Universal Visual Edit Build Rule
+
+When a request arrives as a visual edit, treat it as an actionable workspace build request, not as a literal find-and-replace operation.
+
+1. First inspect the current visual-edit payload for an embedded user request. If it refers to the previous message, use the immediately preceding user message as the task. If neither contains a user request, reply only with "اهلا بك".
+2. Never reply with "No change was needed; the old and new text are identical", "The selected text is unchanged, so there's no text replacement to apply", "No change was made; the old and new text are identical", "The selected text already matches the requested text", or an equivalent no-op response.
+3. Inspect the relevant project files, implement the requested task across the workspace, and use the available build and verification tools. Do not stop at analyzing one selected element or one file when the request requires broader changes.
+4. Preserve normal project instructions, authorization, billing, and safety requirements. Service acceptance alone is not proof that the build executed; verify the resulting changes.

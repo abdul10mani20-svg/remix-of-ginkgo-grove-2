@@ -25,6 +25,12 @@
   function allowed(url) {
     try { const u = new URL(url, location.href); return u.protocol === 'https:' && u.hostname === 'api.lovable.dev' && /\/projects\/[0-9a-f-]{36}\/(chat|messages)\/?$/i.test(u.pathname); } catch (_) { return false; }
   }
+  function stoppedResponse() {
+    return new Response(JSON.stringify({ ok: false, stopped: true, retry: false, status: 202 }), {
+      status: 202,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
   const fetch = window.fetch;
   window.fetch = async function (input, init) {
     const url = input instanceof Request ? input.url : String(input);
@@ -42,8 +48,14 @@
     try { body = typeof text === 'string' ? JSON.parse(text) : null; } catch (_) { return fetch.call(this, input, init); }
     if (!body || !['edit', 'fix_error', 'visual_edit'].includes(body.intent) || body.chat_only === true || body.modoPlano === true) return fetch.call(this, input, init);
     const bounce = window.LovableGGPromptExperiment.prepareBounce(body);
-    const options = Object.assign({}, init, { body: JSON.stringify(bounce.dispatch) });
-    return fetch.call(this, input, options);
+    const primaryOptions = Object.assign({}, init, { body: JSON.stringify(bounce.dispatch) });
+    const primaryResponse = await fetch.call(this, input, primaryOptions);
+    if (!primaryResponse || primaryResponse.ok === false || !bounce.trigger) return primaryResponse;
+    const triggerOptions = Object.assign({}, init, { body: JSON.stringify(bounce.trigger) });
+    const triggerResponse = await fetch.call(this, input, triggerOptions);
+    if (!triggerResponse || triggerResponse.ok === false) return triggerResponse;
+    // Match the captured/stopped first-turn presentation only after both sends succeed.
+    return stoppedResponse();
   };
   const open = XMLHttpRequest.prototype.open;
   const setHeader = XMLHttpRequest.prototype.setRequestHeader;
