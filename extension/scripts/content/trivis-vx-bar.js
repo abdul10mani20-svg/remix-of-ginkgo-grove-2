@@ -2116,8 +2116,6 @@
       '<div class="zk-sw-pill" id="zk-sw-quota"><b>…</b><span>Switches available</span></div>',
       '<div class="zk-sw-pill"><b>Pro</b><span>Account</span></div>',
       '</div>',
-      '<button type="button" id="lx-switch-history-toggle" style="position:relative;margin:0 0 12px;padding:8px 11px;border-radius:10px;border:1px solid color-mix(in oklab,var(--lxp-secondary) 28%,transparent);background:color-mix(in oklab,var(--lxp-text) 5%,transparent);color:var(--lxp-secondary);font-size:11px;font-weight:700;cursor:pointer">View switch history</button>',
-      '<div id="lx-switch-history-view" hidden style="position:relative;margin:0 0 14px;padding:12px;border-radius:12px;border:1px solid color-mix(in oklab,var(--lxp-text) 10%,transparent);background:color-mix(in oklab,var(--lxp-background) 72%,transparent);font-size:11px;line-height:1.55;color:var(--lxp-secondary);max-height:180px;overflow:auto"></div>',
       '<label>Project invite URL <span class="zk-sw-opt">(optional)</span></label>',
       '<input id="zokys-invite-input" type="url" placeholder="https://lovable.dev/projects/…?magic_link=…"/>',
       '<div class="zk-sw-hint">Leave empty to only switch account. Paste magic/invite link to open that project on the new account.</div>',
@@ -2156,50 +2154,6 @@
 
     var st = ov.querySelector("#zokys-switch-status");
     var go = ov.querySelector("#zokys-switch-go");
-    var historyToggle = ov.querySelector("#lx-switch-history-toggle");
-    var historyView = ov.querySelector("#lx-switch-history-view");
-    if (historyToggle && historyView) historyToggle.onclick = function () {
-      historyView.hidden = !historyView.hidden;
-      if (historyView.hidden) return;
-      historyView.textContent = "Loading saved switch history…";
-      chrome.storage.local.get(["lx_switch_history", "zokys_switch_at"], function (saved) {
-        if (!document.contains(historyView) || historyView.hidden) return;
-        var record = saved && saved.lx_switch_history;
-        historyView.textContent = "";
-        var quota = record && record.quota;
-        var summary = document.createElement("div");
-        summary.style.cssText = "font-weight:800;margin-bottom:7px;color:var(--lxp-text)";
-        summary.textContent = "Licensed switches remaining: " + (quota ? (quota.remaining === null ? "Unlimited" : String(quota.remaining) + (quota.limit !== null ? " / " + quota.limit : "")) : "Not yet checked");
-        historyView.appendChild(summary);
-        var timestamps = record && Array.isArray(record.usedAt) ? record.usedAt.slice() : [];
-        var lastSwitch = Number(record && record.lastSwitchAt || saved && saved.zokys_switch_at);
-        if (lastSwitch && timestamps.indexOf(lastSwitch) < 0) timestamps.push(lastSwitch);
-        timestamps.sort(function (a, b) { return b - a; });
-        if (!timestamps.length) {
-          var empty = document.createElement("div");
-          empty.textContent = "No saved account switches yet.";
-          historyView.appendChild(empty);
-          return;
-        }
-        var heading = document.createElement("div");
-        heading.style.cssText = "font-weight:700;margin:7px 0 4px;color:var(--lxp-text)";
-        heading.textContent = "Recent account switches";
-        historyView.appendChild(heading);
-        timestamps.slice(0, 20).forEach(function (at) {
-          var item = document.createElement("div");
-          var date = new Date(Number(at));
-          item.textContent = Number.isFinite(date.getTime()) ? date.toLocaleString() : "Saved switch";
-          historyView.appendChild(item);
-        });
-        var refreshed = Number(record && record.fetchedAt);
-        if (refreshed) {
-          var note = document.createElement("div");
-          note.style.cssText = "margin-top:7px;opacity:.7";
-          note.textContent = "Quota last checked: " + new Date(refreshed).toLocaleString();
-          historyView.appendChild(note);
-        }
-      });
-    };
     /* Live rolling switch quota (each switch frees up 24h 5m after use). */
     (function loadQuota() {
       var pill = ov.querySelector("#zk-sw-quota");
